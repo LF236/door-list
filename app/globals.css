@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: #173b70;
+  --color-muted: #526780;
+  --color-stub: #eef3fb;
+  --color-perforation: #c4d3e8;
+  --color-button-hover: #24528f;
+  --font-sans: Arial, Helvetica, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #dce9fa;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #173b70;
+  color: white;
+}
+
+.ticket {
+  box-shadow: 0 20px 60px -35px rgb(23 59 112 / 35%);
+}
