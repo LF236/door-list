@@ -1,3 +1,8 @@
+## Aprobaciones del proyecto
+
+- El propietario autoriza las ediciones de archivos dentro de este directorio sin pedir confirmación por cada edición.
+- Pedir confirmación antes de ejecutar cualquier comando que acceda a la base de datos del proyecto o instale dependencias.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

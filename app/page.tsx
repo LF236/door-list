@@ -9,12 +9,13 @@ export default function Home() {
   return (
     <div className="flex min-h-svh flex-col px-6 py-7 sm:px-12 sm:py-10">
       <header className="mx-auto w-full max-w-6xl">
-        <p className="text-xl font-bold tracking-tight">door list<span aria-hidden="true">.</span></p>
+        <div className="flex items-center justify-between gap-4"><p className="text-xl font-bold tracking-tight">door list<span aria-hidden="true">.</span></p><a href="/organizador" className="text-sm font-medium underline underline-offset-4">Organizador</a></div>
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 items-center py-14 sm:py-20">
         <article aria-labelledby="event-title" className="ticket grid w-full overflow-hidden rounded-3xl bg-white md:grid-cols-[1fr_20rem]">
           <div className="px-7 py-12 sm:px-14 sm:py-20">
+            <p className="mb-4 text-lg font-medium text-muted">¡Te damos la bienvenida a Door List!</p>
             <h1 id="event-title" className="max-w-2xl text-5xl font-bold leading-[1.03] tracking-[-0.055em] sm:text-7xl lg:text-8xl">
               {event.title}
             </h1>

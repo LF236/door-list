@@ -9,3 +9,6 @@ npm-debug.log*
 
 .modules
 .env
+
+supabase/.temp
+.vscode/
