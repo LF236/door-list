@@ -35,3 +35,15 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=tu-clave-publica
 Aplica, en orden, las migraciones de `supabase/migrations` al proyecto Supabase y habilita el inicio de sesión con correo y contraseña. Crea la cuenta del organizador en Supabase Auth y entra en `/organizador`. El panel permite crear, editar y eliminar eventos y tipos de entrada; las políticas de seguridad solo permiten modificar los propios. No uses una clave de servicio en el navegador.
 
 El aforo total de un evento es opcional. Si se establece, la base de datos rechaza cualquier cambio que haga que la suma de aforos de los tipos de entrada lo supere, incluso ante cambios concurrentes. Un evento publicado debe tener al menos un tipo de entrada: para eliminar el último, primero vuelve el evento a borrador. Las fechas se introducen en la zona horaria local del navegador y se almacenan en UTC.
+
+## Registro público
+
+Aplica las migraciones de registro público y conteos antes de desplegar la aplicación. Desde `/organizador`, usa «Copiar enlace» en un evento publicado y vigente para compartir `/eventos/<id>/registro`. Cualquier asistente con el enlace puede consultar el cupo total y por tipo de entrada y registrarse con su nombre y correo sin iniciar sesión. El organizador ve el total de registros confirmados de cada uno de sus eventos.
+
+El registro admite un correo por evento y permanece abierto durante todo el día del evento en UTC−06:00 fijo. Supabase confirma el cupo en el momento del alta. Si necesitas cerrar un evento con registros confirmados, vuelve el evento a borrador. Supabase protege los registros al impedir eliminar el evento o sus tipos de entrada asociados.
+
+## Entradas emitidas
+
+Aplica la migración de emisión antes de desplegar la aplicación. Un registro confirmado genera una entrada válida y muestra «Ver mi entrada». El enlace personal permite consultar los datos del asistente, el estado y el QR. El QR contiene el código de la entrada. El enlace usa un token independiente y debe guardarse de forma privada.
+
+La migración también emite entradas para los registros existentes. Los enlaces de esas entradas quedan en la base de datos para su entrega por el organizador.

@@ -1,11 +1,13 @@
 "use client";
 
 import { createClient, type Session } from "@supabase/supabase-js";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { isRegistrationDay, registrationPath } from "../event-registration";
 
 type Ticket = { id: string; event_id: string; name: string; max_capacity: number };
 type Event = { id: string; title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: number | null; ticket_types: Ticket[] };
+type ListedEvent = Event & { registrationCount: number | null };
 type EventForm = { title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: string };
 const emptyEvent: EventForm = { title: "", description: "", starts_at: "", venue: "", status: "borrador", max_capacity: "" };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -26,7 +28,8 @@ export default function Organizador() {
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [events, setEvents] = useState<Event[]>([]);
+  const [eventList, setEventList] = useState<{ ownerId: string; events: ListedEvent[] } | null>(null);
+  const [eventsVersion, setEventsVersion] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<EventForm>(emptyEvent);
   const [ticketEvent, setTicketEvent] = useState<string | null>(null);
@@ -34,19 +37,58 @@ export default function Organizador() {
   const [ticketName, setTicketName] = useState("");
   const [ticketCapacity, setTicketCapacity] = useState("");
 
-  const loadEvents = useCallback(async (userId: string) => {
-    if (!supabase) return;
-    const { data, error } = await supabase.from("events").select("id,title,description,starts_at,venue,status,max_capacity,ticket_types(id,event_id,name,max_capacity)").eq("owner_id", userId).order("starts_at");
-    if (error) setMessage(error.message); else setEvents((data ?? []) as Event[]);
-  }, []);
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     const client = supabase;
     client.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data: listener } = client.auth.onAuthStateChange((_event, next) => { setSession(next); if (!next) setEvents([]); });
+    const { data: listener } = client.auth.onAuthStateChange((_event, next) => { setSession(next); if (!next) setEventList(null); });
     return () => listener.subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (session) void loadEvents(session.user.id); }, [session, loadEvents]);
+
+  const userId = session?.user.id;
+  const events = eventList && eventList.ownerId === userId ? eventList.events : [];
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    const client = supabase;
+    const ownerId = userId;
+    let request: AbortController | undefined;
+
+    async function loadEvents() {
+      request?.abort();
+      request = new AbortController();
+      const { signal } = request;
+      const { data, error } = await client.from("events")
+        .select("id,title,description,starts_at,venue,status,max_capacity,ticket_types(id,event_id,name,max_capacity)")
+        .eq("owner_id", ownerId).order("starts_at").abortSignal(signal);
+      if (signal.aborted) return;
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+
+      const ownedEvents = (data ?? []) as Event[];
+      let counts: Partial<Record<string, number>> = {};
+      if (ownedEvents.length > 0) {
+        const result = await client.rpc("get_event_registration_counts", {
+          p_event_ids: ownedEvents.map(event => event.id),
+        }).abortSignal(signal);
+        if (signal.aborted) return;
+        if (!result.error && result.data) counts = result.data;
+      }
+      setEventList({
+        ownerId,
+        events: ownedEvents.map(event => ({ ...event, registrationCount: counts[event.id] ?? null })),
+      });
+    }
+
+    const refreshEvents = () => { void loadEvents(); };
+    refreshEvents();
+    window.addEventListener("focus", refreshEvents);
+    return () => {
+      request?.abort();
+      window.removeEventListener("focus", refreshEvents);
+    };
+  }, [userId, eventsVersion]);
 
   async function signIn(e: FormEvent) {
     e.preventDefault(); if (!supabase) return;
@@ -60,13 +102,17 @@ export default function Organizador() {
     setBusy(true); setMessage("");
     const payload = { ...form, starts_at: new Date(form.starts_at).toISOString(), max_capacity: form.max_capacity ? Number(form.max_capacity) : null };
     const { error } = editing ? await supabase.from("events").update(payload).eq("id", editing) : await supabase.from("events").insert(payload);
-    if (error) setMessage(error.message); else { setForm(emptyEvent); setEditing(null); setMessage("Evento guardado."); await loadEvents(session.user.id); }
+    if (error) setMessage(error.message); else { setForm(emptyEvent); setEditing(null); setMessage("Evento guardado."); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function deleteEvent(id: string) {
     if (!supabase || !session || !confirm("¿Eliminar este evento y todos sus tipos de entrada?")) return;
     setBusy(true); const { error } = await supabase.from("events").delete().eq("id", id);
-    if (error) setMessage(error.message); else { if (editing === id) { setEditing(null); setForm(emptyEvent); } setTicketEvent(null); setMessage("Evento eliminado."); await loadEvents(session.user.id); }
+    if (error) {
+      setMessage(error.code === "23503" && error.message.includes("registrations")
+        ? "Este evento tiene registros confirmados. Puedes volverlo a borrador para cerrar el registro."
+        : error.message);
+    } else { if (editing === id) { setEditing(null); setForm(emptyEvent); } setTicketEvent(null); setMessage("Evento eliminado."); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function saveTicket(e: FormEvent) {
@@ -74,14 +120,26 @@ export default function Organizador() {
     setBusy(true); setMessage("");
     const payload = { name: ticketName, max_capacity: Number(ticketCapacity) };
     const { error } = ticketId ? await supabase.from("ticket_types").update(payload).eq("id", ticketId) : await supabase.from("ticket_types").insert({ ...payload, event_id: ticketEvent });
-    if (error) setMessage(error.message); else { setTicketEvent(null); setTicketId(null); setMessage("Tipo de entrada guardado."); await loadEvents(session.user.id); }
+    if (error) setMessage(error.message); else { setTicketEvent(null); setTicketId(null); setMessage("Tipo de entrada guardado."); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function deleteTicket(id: string) {
     if (!supabase || !session || !confirm("¿Eliminar este tipo de entrada?")) return;
     setBusy(true); const { error } = await supabase.from("ticket_types").delete().eq("id", id);
-    if (error) setMessage(error.message); else { setTicketEvent(null); setMessage("Tipo de entrada eliminado."); await loadEvents(session.user.id); }
+    if (error) {
+      setMessage(error.code === "23503" && error.message.includes("registrations")
+        ? "Este tipo de entrada tiene registros confirmados y no se puede eliminar."
+        : error.message);
+    } else { setTicketEvent(null); setMessage("Tipo de entrada eliminado."); setEventsVersion(version => version + 1); }
     setBusy(false);
+  }
+  async function copyRegistrationLink(eventId: string) {
+    try {
+      await navigator.clipboard.writeText(new URL(registrationPath(eventId), window.location.origin).href);
+      setMessage("Enlace de registro copiado.");
+    } catch {
+      setMessage("Abre el enlace de registro y copia la dirección desde el navegador.");
+    }
   }
   function editEvent(event: Event) {
     setEditing(event.id); setForm({ title: event.title, description: event.description, starts_at: localDate(event.starts_at), venue: event.venue, status: event.status, max_capacity: event.max_capacity?.toString() ?? "" });
@@ -107,6 +165,19 @@ export default function Organizador() {
       </form>
       <section className="mt-12" aria-label="Lista de eventos"><h2 className="text-2xl font-bold">Eventos creados</h2>{events.length === 0 && <p className="mt-4 text-muted">Aún no tienes eventos.</p>}
       <div className="mt-5 grid gap-5">{events.map(event => <article key={event.id} className="ticket rounded-3xl bg-white p-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm uppercase tracking-wide text-muted">{event.status}</p><h3 className="mt-1 text-2xl font-bold">{event.title}</h3><p className="mt-2 text-muted">{new Date(event.starts_at).toLocaleString("es-MX")} · {event.venue}</p><p className="mt-2 whitespace-pre-wrap">{event.description}</p></div><div className="flex gap-4 text-sm"><button onClick={() => editEvent(event)} className="underline">Editar</button><button disabled={busy} onClick={() => void deleteEvent(event.id)} className="underline">Eliminar</button></div></div>
+        <p className="mt-4 text-sm font-semibold">
+          {event.registrationCount === null
+            ? "Conteo de registros no disponible"
+            : `${event.registrationCount.toLocaleString("es-MX")} ${event.registrationCount === 1 ? "registro confirmado" : "registros confirmados"}`}
+        </p>
+        {event.status === "publicado" && isRegistrationDay(event.starts_at) && (
+          <div className="mt-4 flex flex-wrap gap-4 text-sm">
+            <a href={registrationPath(event.id)} className="underline">Abrir registro público</a>
+            <button type="button" onClick={() => void copyRegistrationLink(event.id)} className="underline">
+              Copiar enlace
+            </button>
+          </div>
+        )}
         <div className="mt-6 border-t border-perforation pt-5"><div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold">Tipos de entrada</h4><button onClick={() => editTicket(event.id)} className="text-sm font-semibold underline">+ Agregar tipo</button></div><p className="mt-2 text-sm text-muted">Aforo asignado: {event.ticket_types.reduce((sum, ticket) => sum + ticket.max_capacity, 0)}{event.max_capacity === null ? " · Sin límite total" : ` / ${event.max_capacity}`}</p>
         {event.ticket_types.length === 0 ? <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p> : <ul className="mt-3 divide-y divide-perforation">{event.ticket_types.map(ticket => <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span>{ticket.name} · {ticket.max_capacity} lugares</span><span className="flex gap-4 text-sm"><button onClick={() => editTicket(event.id, ticket)} className="underline">Editar</button><button disabled={busy} onClick={() => void deleteTicket(ticket.id)} className="underline">Eliminar</button></span></li>)}</ul>}
         {ticketEvent === event.id && <form onSubmit={saveTicket} className="mt-5 grid gap-4 rounded-2xl bg-stub p-5 sm:grid-cols-2"><h5 className="font-bold sm:col-span-2">{ticketId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5><label>Nombre<input className={input} required value={ticketName} onChange={e => setTicketName(e.target.value)} /></label><label>Aforo<input className={input} type="number" min="1" step="1" required value={ticketCapacity} onChange={e => setTicketCapacity(e.target.value)} /></label><div className="flex gap-4 sm:col-span-2"><button disabled={busy} className={button}>Guardar tipo</button><button type="button" onClick={() => setTicketEvent(null)} className="underline">Cancelar</button></div></form>}</div>
