@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import qrcode from "qrcode-generator";
-import { eventTimeZone } from "../../event-registration";
-import { isTicketAccessToken, ticketPath } from "../../ticket-access";
+import { formatEventDate } from "../../event-registration";
+import { ticketPath } from "../../ticket-access";
+import { loadTicket, ticketQr, type Ticket } from "../../ticket-server";
 
 const ticketStates = {
   valid: { label: "Válida", style: "bg-emerald-100 text-emerald-950" },
@@ -10,44 +10,10 @@ const ticketStates = {
   revoked: { label: "Revocada", style: "bg-rose-100 text-rose-950" },
 };
 
-type Ticket = {
-  code: string;
-  status: keyof typeof ticketStates;
-  attendee_name: string;
-  attendee_email: string;
-  event_title: string;
-  starts_at: string;
-  venue: string;
-  ticket_name: string;
-};
-
 export const metadata: Metadata = {
   title: "Tu entrada | Door List",
   robots: { index: false, follow: false },
 };
-
-const eventDate = new Intl.DateTimeFormat("es-MX", {
-  timeZone: eventTimeZone,
-  dateStyle: "long",
-  timeStyle: "short",
-});
-
-async function loadTicket(token: string): Promise<Ticket | null> {
-  if (!isTicketAccessToken(token)) return null;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error("Supabase no está configurado.");
-
-  const response = await fetch(new URL("/rest/v1/rpc/get_public_ticket", url), {
-    method: "POST",
-    cache: "no-store",
-    headers: { apikey: key, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_access_token: token }),
-  });
-  if (!response.ok) throw new Error("No se pudo consultar la entrada.");
-  return response.json();
-}
 
 export default async function TicketPage({
   params,
@@ -87,12 +53,7 @@ export default async function TicketPage({
 
 function TicketDetails({ ticket }: { ticket: Ticket }) {
   const status = ticketStates[ticket.status];
-  const qr = qrcode(0, "M");
-  qr.addData(ticket.code);
-  qr.make();
-  const cellSize = 6;
-  const quietZone = 4 * cellSize;
-  const size = qr.getModuleCount() * cellSize + quietZone * 2;
+  const qr = ticketQr(ticket.code);
 
   return (
     <article className="ticket grid overflow-hidden rounded-3xl bg-white md:grid-cols-[minmax(0,1fr)_19rem]">
@@ -113,7 +74,7 @@ function TicketDetails({ ticket }: { ticket: Ticket }) {
           <div>
             <dt className="text-sm text-muted">Fecha y hora (UTC−06:00)</dt>
             <dd className="mt-1 font-semibold">
-              <time dateTime={ticket.starts_at}>{eventDate.format(new Date(ticket.starts_at))}</time>
+              <time dateTime={ticket.starts_at}>{formatEventDate(ticket.starts_at)}</time>
             </dd>
           </div>
           <div>
@@ -127,9 +88,9 @@ function TicketDetails({ ticket }: { ticket: Ticket }) {
           Estado <span className={`ml-1 rounded-full px-3 py-1 ${status.style}`}>{status.label}</span>
         </p>
         <img
-          src={qr.createDataURL(cellSize, quietZone)}
-          width={size}
-          height={size}
+          src={qr.dataUrl}
+          width={qr.size}
+          height={qr.size}
           alt="Código QR de la entrada"
           className="h-auto max-w-full rounded-lg"
         />

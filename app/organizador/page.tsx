@@ -7,7 +7,8 @@ import { isRegistrationDay, registrationPath } from "../event-registration";
 
 type Ticket = { id: string; event_id: string; name: string; max_capacity: number };
 type Event = { id: string; title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: number | null; ticket_types: Ticket[] };
-type ListedEvent = Event & { registrationCount: number | null };
+type RegistrationCounts = { total: number; by_ticket_type: Partial<Record<string, number>> };
+type ListedEvent = Event & { registrationCounts: RegistrationCounts | null };
 type EventForm = { title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: string };
 const emptyEvent: EventForm = { title: "", description: "", starts_at: "", venue: "", status: "borrador", max_capacity: "" };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -19,6 +20,19 @@ const button = "rounded-full bg-ink px-5 py-3 font-semibold text-white hover:bg-
 function localDate(value: string) {
   const date = new Date(value);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function remainingTickets(ticket: Ticket, counts: RegistrationCounts | null) {
+  const confirmed = counts?.by_ticket_type[ticket.id];
+  return confirmed === undefined ? null : Math.max(ticket.max_capacity - confirmed, 0);
+}
+
+function totalRemainingTickets(event: ListedEvent) {
+  if (!event.registrationCounts) return null;
+  return event.ticket_types.reduce<number | null>((total, ticket) => {
+    const remaining = remainingTickets(ticket, event.registrationCounts);
+    return total === null || remaining === null ? null : total + remaining;
+  }, 0);
 }
 
 export default function Organizador() {
@@ -63,13 +77,17 @@ export default function Organizador() {
       if (signal.aborted) return;
       if (error) {
         setMessage(error.message);
+        setEventList(previous => previous?.ownerId === ownerId ? {
+          ownerId,
+          events: previous.events.map(event => ({ ...event, registrationCounts: null })),
+        } : previous);
         return;
       }
 
       const ownedEvents = (data ?? []) as Event[];
-      let counts: Partial<Record<string, number>> = {};
+      let counts: Partial<Record<string, RegistrationCounts>> = {};
       if (ownedEvents.length > 0) {
-        const result = await client.rpc("get_event_registration_counts", {
+        const result = await client.rpc("get_organizer_registration_counts", {
           p_event_ids: ownedEvents.map(event => event.id),
         }).abortSignal(signal);
         if (signal.aborted) return;
@@ -77,16 +95,18 @@ export default function Organizador() {
       }
       setEventList({
         ownerId,
-        events: ownedEvents.map(event => ({ ...event, registrationCount: counts[event.id] ?? null })),
+        events: ownedEvents.map(event => ({ ...event, registrationCounts: counts[event.id] ?? null })),
       });
     }
 
-    const refreshEvents = () => { void loadEvents(); };
-    refreshEvents();
+    const refreshEvents = () => { if (!document.hidden) void loadEvents(); };
+    void loadEvents();
     window.addEventListener("focus", refreshEvents);
+    document.addEventListener("visibilitychange", refreshEvents);
     return () => {
       request?.abort();
       window.removeEventListener("focus", refreshEvents);
+      document.removeEventListener("visibilitychange", refreshEvents);
     };
   }, [userId, eventsVersion]);
 
@@ -164,11 +184,19 @@ export default function Organizador() {
         <div className="flex gap-4 sm:col-span-2"><button disabled={busy} className={button}>Guardar evento</button>{editing && <button type="button" onClick={() => { setEditing(null); setForm(emptyEvent); }} className="underline">Cancelar edición</button>}</div>
       </form>
       <section className="mt-12" aria-label="Lista de eventos"><h2 className="text-2xl font-bold">Eventos creados</h2>{events.length === 0 && <p className="mt-4 text-muted">Aún no tienes eventos.</p>}
-      <div className="mt-5 grid gap-5">{events.map(event => <article key={event.id} className="ticket rounded-3xl bg-white p-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm uppercase tracking-wide text-muted">{event.status}</p><h3 className="mt-1 text-2xl font-bold">{event.title}</h3><p className="mt-2 text-muted">{new Date(event.starts_at).toLocaleString("es-MX")} · {event.venue}</p><p className="mt-2 whitespace-pre-wrap">{event.description}</p></div><div className="flex gap-4 text-sm"><button onClick={() => editEvent(event)} className="underline">Editar</button><button disabled={busy} onClick={() => void deleteEvent(event.id)} className="underline">Eliminar</button></div></div>
+      <div className="mt-5 grid gap-5">{events.map(event => {
+        const confirmed = event.registrationCounts?.total ?? null;
+        const available = totalRemainingTickets(event);
+        return <article key={event.id} className="ticket rounded-3xl bg-white p-7"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm uppercase tracking-wide text-muted">{event.status}</p><h3 className="mt-1 text-2xl font-bold">{event.title}</h3><p className="mt-2 text-muted">{new Date(event.starts_at).toLocaleString("es-MX")} · {event.venue}</p><p className="mt-2 whitespace-pre-wrap">{event.description}</p></div><div className="flex gap-4 text-sm"><button onClick={() => editEvent(event)} className="underline">Editar</button><button disabled={busy} onClick={() => void deleteEvent(event.id)} className="underline">Eliminar</button></div></div>
         <p className="mt-4 text-sm font-semibold">
-          {event.registrationCount === null
+          {confirmed === null
             ? "Conteo de registros no disponible"
-            : `${event.registrationCount.toLocaleString("es-MX")} ${event.registrationCount === 1 ? "registro confirmado" : "registros confirmados"}`}
+            : `${confirmed.toLocaleString("es-MX")} ${confirmed === 1 ? "registro confirmado" : "registros confirmados"}`}
+        </p>
+        <p className="mt-1 text-sm font-semibold">
+          {available === null
+            ? "Disponibilidad no disponible"
+            : `${available.toLocaleString("es-MX")} ${available === 1 ? "entrada disponible" : "entradas disponibles"} en total`}
         </p>
         {event.status === "publicado" && isRegistrationDay(event.starts_at) && (
           <div className="mt-4 flex flex-wrap gap-4 text-sm">
@@ -179,9 +207,30 @@ export default function Organizador() {
           </div>
         )}
         <div className="mt-6 border-t border-perforation pt-5"><div className="flex flex-wrap items-center justify-between gap-3"><h4 className="font-bold">Tipos de entrada</h4><button onClick={() => editTicket(event.id)} className="text-sm font-semibold underline">+ Agregar tipo</button></div><p className="mt-2 text-sm text-muted">Aforo asignado: {event.ticket_types.reduce((sum, ticket) => sum + ticket.max_capacity, 0)}{event.max_capacity === null ? " · Sin límite total" : ` / ${event.max_capacity}`}</p>
-        {event.ticket_types.length === 0 ? <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p> : <ul className="mt-3 divide-y divide-perforation">{event.ticket_types.map(ticket => <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span>{ticket.name} · {ticket.max_capacity} lugares</span><span className="flex gap-4 text-sm"><button onClick={() => editTicket(event.id, ticket)} className="underline">Editar</button><button disabled={busy} onClick={() => void deleteTicket(ticket.id)} className="underline">Eliminar</button></span></li>)}</ul>}
+        {event.ticket_types.length === 0 ? <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p> : (
+          <ul className="mt-3 divide-y divide-perforation">
+            {event.ticket_types.map(ticket => {
+              const remaining = remainingTickets(ticket, event.registrationCounts);
+              const capacity = ticket.max_capacity.toLocaleString("es-MX");
+              return (
+                <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span>
+                    {ticket.name} · {remaining === null
+                      ? `Disponibilidad no disponible (${capacity} de aforo)`
+                      : `${remaining.toLocaleString("es-MX")} de ${capacity} disponibles`}
+                  </span>
+                  <span className="flex gap-4 text-sm">
+                    <button onClick={() => editTicket(event.id, ticket)} className="underline">Editar</button>
+                    <button disabled={busy} onClick={() => void deleteTicket(ticket.id)} className="underline">Eliminar</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {ticketEvent === event.id && <form onSubmit={saveTicket} className="mt-5 grid gap-4 rounded-2xl bg-stub p-5 sm:grid-cols-2"><h5 className="font-bold sm:col-span-2">{ticketId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5><label>Nombre<input className={input} required value={ticketName} onChange={e => setTicketName(e.target.value)} /></label><label>Aforo<input className={input} type="number" min="1" step="1" required value={ticketCapacity} onChange={e => setTicketCapacity(e.target.value)} /></label><div className="flex gap-4 sm:col-span-2"><button disabled={busy} className={button}>Guardar tipo</button><button type="button" onClick={() => setTicketEvent(null)} className="underline">Cancelar</button></div></form>}</div>
-      </article>)}</div></section></>}
+      </article>;
+      })}</div></section></>}
       {!session && message && <p role="alert" className="mt-4">{message}</p>}
     </main></div>;
 }

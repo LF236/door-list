@@ -2,8 +2,9 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { eventTimeZone } from "../../../event-registration";
+import { formatEventDate } from "../../../event-registration";
 import { isTicketAccessToken, ticketPath } from "../../../ticket-access";
+import { registerForEvent } from "./actions";
 
 type Ticket = { id: string; name: string; available: boolean; remaining?: number };
 type PublicEvent = {
@@ -29,11 +30,6 @@ const supabase = url && key ? createClient(url, key, {
   global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
 }) : null;
 
-const eventDate = new Intl.DateTimeFormat("es-MX", {
-  timeZone: eventTimeZone,
-  dateStyle: "long",
-  timeStyle: "short",
-});
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const field = "mt-1 block w-full rounded-xl border border-perforation bg-white px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const button = "rounded-full bg-ink px-6 py-3 font-semibold text-white hover:bg-button-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60";
@@ -48,7 +44,11 @@ export default function Registration({ eventId }: { eventId: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
-  const [confirmedTicket, setConfirmedTicket] = useState<{ name: string; token: string | null } | null>(null);
+  const [confirmedTicket, setConfirmedTicket] = useState<{
+    name: string;
+    token: string | null;
+    emailSent: boolean;
+  } | null>(null);
   const [message, setMessage] = useState("");
 
   const loadEvent = useCallback(async (signal?: AbortSignal) => {
@@ -98,23 +98,13 @@ export default function Registration({ eventId }: { eventId: string }) {
 
     setPending(true);
     try {
-      const { data, error } = await supabase.rpc("register_for_event", {
-        p_event_id: eventId,
-        p_ticket_type_id: ticketId,
-        p_name: name.trim(),
-        p_email: email.trim(),
-      });
-
-      if (error) {
-        setMessage("No pudimos comprobar si se completó el registro. Intenta de nuevo con el mismo correo.");
-        return;
-      }
-
-      switch (data?.status) {
+      const data = await registerForEvent(eventId, ticketId, name.trim(), email.trim());
+      switch (data.status) {
         case "confirmed":
           setConfirmedTicket({
             name: data.ticket_name,
             token: isTicketAccessToken(data.ticket_access_token) ? data.ticket_access_token : null,
+            emailSent: data.emailSent,
           });
           break;
         case "duplicate_email":
@@ -183,7 +173,7 @@ export default function Registration({ eventId }: { eventId: string }) {
           <div>
             <dt className="text-sm text-muted">Fecha y hora (UTC−06:00)</dt>
             <dd className="mt-1 font-semibold">
-              <time dateTime={event.starts_at}>{eventDate.format(new Date(event.starts_at))}</time>
+              <time dateTime={event.starts_at}>{formatEventDate(event.starts_at)}</time>
             </dd>
           </div>
           <div>
@@ -206,7 +196,11 @@ export default function Registration({ eventId }: { eventId: string }) {
                 <a href={ticketPath(confirmedTicket.token)} className={`mt-5 inline-block ${button}`}>
                   Ver mi entrada
                 </a>
-                <p className="mt-3 text-sm text-muted">Guarda el enlace de tu entrada para mostrarla el día del evento.</p>
+                <p className="mt-3 text-sm text-muted">
+                  {confirmedTicket.emailSent
+                    ? "Enviamos el QR al correo que ingresaste."
+                    : "No pudimos confirmar el envío del correo. Abre y guarda tu entrada para mostrarla el día del evento."}
+                </p>
               </>
             ) : (
               <p className="mt-3 text-sm text-muted">Contacta al organizador para obtener tu entrada.</p>

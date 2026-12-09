@@ -42,8 +42,12 @@ Aplica las migraciones de registro público y conteos antes de desplegar la apli
 
 El registro admite un correo por evento y permanece abierto durante todo el día del evento en UTC−06:00 fijo. Supabase confirma el cupo en el momento del alta. Si necesitas cerrar un evento con registros confirmados, vuelve el evento a borrador. Supabase protege los registros al impedir eliminar el evento o sus tipos de entrada asociados.
 
+En «Eventos creados», el panel muestra el cupo restante de cada tipo y el total disponible del evento. Los conteos se actualizan al volver al panel o al guardar cambios de aforo. Aplica la migración de disponibilidad del organizador antes de desplegar este cambio.
+
 ## Entradas emitidas
 
 Aplica la migración de emisión antes de desplegar la aplicación. Un registro confirmado genera una entrada válida y muestra «Ver mi entrada». El enlace personal permite consultar los datos del asistente, el estado y el QR. El QR contiene el código de la entrada. El enlace usa un token independiente y debe guardarse de forma privada.
 
 La migración también emite entradas para los registros existentes. Los enlaces de esas entradas quedan en la base de datos para su entrega por el organizador.
+
+Los nuevos registros confirmados reciben un correo de Resend con el nombre, la fecha y el lugar del evento. El QR va incluido en el cuerpo del mensaje. Configura `RESEND_API_KEY` y `RESEND_FROM_EMAIL` en el servidor y usa un remitente de un dominio verificado en Resend. Si falla el envío, el registro sigue confirmado y el asistente puede guardar la entrada desde «Ver mi entrada».
