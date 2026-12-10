@@ -21,7 +21,7 @@ npm run build
 npm start
 ```
 
-La página pública `/` muestra un evento de ejemplo. El botón «Regístrame» todavía no tiene ninguna acción.
+La página pública `/` muestra los eventos publicados con registro abierto y enlaza a su página de registro. El listado se puede consultar sin iniciar sesión.
 
 ## Panel del organizador
 

@@ -12,3 +12,10 @@ npm-debug.log*
 
 supabase/.temp
 .vscode/
+
+# Codex Skills
+.agents/skills/
+
+# Python cache
+__pycache__/
+*.pyc

@@ -1,8 +1,8 @@
 "use client";
 
 import { createClient } from "@supabase/supabase-js";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { formatEventDate } from "../../../event-registration";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
 import { isTicketAccessToken, ticketPath } from "../../../ticket-access";
 import { registerForEvent } from "./actions";
 
@@ -15,7 +15,9 @@ type PublicEvent = {
   ticket_types: Ticket[];
 };
 type EventRead =
-  | { status: "loading" | "error" | "unavailable" }
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "unavailable" }
   | { status: "ready"; event: PublicEvent };
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,8 +33,6 @@ const supabase = url && key ? createClient(url, key, {
 }) : null;
 
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-const field = "mt-1 block w-full rounded-xl border border-perforation bg-white px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
-const button = "rounded-full bg-ink px-6 py-3 font-semibold text-white hover:bg-button-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60";
 
 function availabilityLabel(count: number) {
   return `${count.toLocaleString("es-MX")} ${count === 1 ? "entrada disponible" : "entradas disponibles"}`;
@@ -50,6 +50,7 @@ export default function Registration({ eventId }: { eventId: string }) {
     emailSent: boolean;
   } | null>(null);
   const [message, setMessage] = useState("");
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
 
   const loadEvent = useCallback(async (signal?: AbortSignal) => {
     setRead({ status: "loading" });
@@ -77,6 +78,10 @@ export default function Registration({ eventId }: { eventId: string }) {
     void loadEvent(controller.signal);
     return () => controller.abort();
   }, [loadEvent]);
+
+  useEffect(() => {
+    if (confirmedTicket) confirmationHeading.current?.focus();
+  }, [confirmedTicket]);
 
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -137,25 +142,35 @@ export default function Registration({ eventId }: { eventId: string }) {
     }
   }
 
-  if (read.status !== "ready") {
+  if (read.status === "loading") {
     return (
-      <section aria-live="polite" className="ticket rounded-3xl bg-white p-7 sm:p-10">
-        {read.status === "loading" && <p role="status">Cargando disponibilidad…</p>}
-        {read.status === "unavailable" && (
-          <>
-            <h1 className="text-3xl font-bold">Evento no disponible</h1>
-            <p className="mt-3 text-muted">El registro para este evento está cerrado.</p>
-          </>
-        )}
-        {read.status === "error" && (
-          <>
-            <h1 className="text-2xl font-bold">No pudimos cargar la disponibilidad</h1>
-            <button type="button" className={`mt-5 ${button}`} onClick={() => void loadEvent()}>
-              Reintentar
-            </button>
-          </>
-        )}
-      </section>
+      <LoadingStatus label="Cargando disponibilidad…">
+        <div className="registration-grid">
+          <div className="event-stage"><PortalArt /><div className="stage-content">
+            <span className="skeleton-block h-12 w-4/5" />
+            <span className="skeleton-block mt-6 h-6 w-3/5" />
+            <span className="skeleton-block mt-6 h-5 w-full" />
+          </div></div>
+          <div className="form-panel grid gap-4">
+            <span className="skeleton-block h-7 w-32" />
+            <span className="skeleton-block h-11" />
+            <span className="skeleton-block h-11" />
+            <span className="skeleton-block h-11" />
+          </div>
+        </div>
+      </LoadingStatus>
+    );
+  }
+
+  if (read.status === "unavailable") {
+    return <StatePanel heading="h1" title="Evento no disponible" description="El registro para este evento está cerrado." />;
+  }
+
+  if (read.status === "error") {
+    return (
+      <StatePanel heading="h1" title="No pudimos cargar la disponibilidad">
+        <button type="button" className="button" onClick={() => void loadEvent()}>Reintentar</button>
+      </StatePanel>
     );
   }
 
@@ -166,35 +181,29 @@ export default function Registration({ eventId }: { eventId: string }) {
   }, 0);
 
   return (
-    <article className="ticket grid overflow-hidden rounded-3xl bg-white lg:grid-cols-[minmax(0,1fr)_24rem]">
-      <div className="p-7 sm:p-12">
-        <h1 className="break-words text-4xl font-bold leading-tight tracking-tight sm:text-6xl">{event.title}</h1>
-        <dl className="mt-8 grid gap-5 sm:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted">Fecha y hora (UTC−06:00)</dt>
-            <dd className="mt-1 font-semibold">
-              <time dateTime={event.starts_at}>{formatEventDate(event.starts_at)}</time>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Lugar</dt>
-            <dd className="mt-1 break-words font-semibold">{event.venue}</dd>
-          </div>
-        </dl>
-        {event.description && (
-          <p className="mt-8 max-w-prose whitespace-pre-wrap break-words leading-relaxed">{event.description}</p>
-        )}
+    <article className="registration-grid">
+      <div className="event-stage view-enter">
+        <PortalArt />
+        <div className="stage-content">
+          <h1 className="stage-title">{event.title}</h1>
+          <div className="mt-6"><EventFacts startsAt={event.starts_at} venue={event.venue} /></div>
+          {event.description && (
+            <p className="stage-meta mt-5 max-w-prose whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{event.description}</p>
+          )}
+        </div>
       </div>
 
-      <div className="border-t-2 border-dashed border-perforation bg-stub p-7 sm:p-10 lg:border-l-2 lg:border-t-0">
+      <div className="form-panel">
         {confirmedTicket !== null ? (
-          <div role="status">
-            <h2 className="text-2xl font-bold">Registro confirmado</h2>
-            <p className="mt-3 break-words">Tu entrada es <strong>{confirmedTicket.name}</strong>.</p>
+          <div className="feedback-enter">
+            <div role="status" className="feedback feedback-success">
+              <h2 ref={confirmationHeading} tabIndex={-1} className="section-title">Registro confirmado</h2>
+              <p className="mt-3 [overflow-wrap:anywhere]">Tu entrada es <strong>{confirmedTicket.name}</strong>.</p>
+            </div>
             {confirmedTicket.token ? (
               <>
-                <a href={ticketPath(confirmedTicket.token)} className={`mt-5 inline-block ${button}`}>
-                  Ver mi entrada
+                <a href={ticketPath(confirmedTicket.token)} className="button mt-5">
+                  Ver mi entrada <Arrow />
                 </a>
                 <p className="mt-3 text-sm text-muted">
                   {confirmedTicket.emailSent
@@ -208,12 +217,12 @@ export default function Registration({ eventId }: { eventId: string }) {
           </div>
         ) : hasTickets ? (
           <form onSubmit={register} aria-busy={pending}>
-            <h2 className="text-2xl font-bold">Regístrate</h2>
-            {totalRemaining !== null && <p className="mt-2 text-sm font-semibold">{availabilityLabel(totalRemaining)}</p>}
+            <h2 className="section-title">Regístrate</h2>
+            {totalRemaining !== null && <p className="status-label status-positive mt-3 tabular-nums">{availabilityLabel(totalRemaining)}</p>}
             <fieldset disabled={pending} className="mt-5 grid min-w-0 gap-4">
-              <label>
+              <label className="field-label">
                 Tipo de entrada
-                <select required className={field} value={ticketId} onChange={e => setTicketId(e.target.value)}>
+                <select required className="field" value={ticketId} onChange={e => setTicketId(e.target.value)}>
                   <option value="" disabled>Elige tu entrada</option>
                   {event.ticket_types.map(ticket => (
                     <option key={ticket.id} value={ticket.id} disabled={!ticket.available}>
@@ -223,18 +232,18 @@ export default function Registration({ eventId }: { eventId: string }) {
                   ))}
                 </select>
               </label>
-              <label>
+              <label className="field-label">
                 Nombre
-                <input required autoComplete="name" maxLength={120} className={field} value={name} onChange={e => setName(e.target.value)} />
+                <input required autoComplete="name" maxLength={120} className="field" value={name} onChange={e => setName(e.target.value)} />
               </label>
-              <label>
+              <label className="field-label">
                 Correo electrónico
-                <input required type="email" autoComplete="email" maxLength={254} className={field} value={email} onChange={e => setEmail(e.target.value)} />
+                <input required type="email" autoComplete="email" maxLength={254} className="field" value={email} onChange={e => setEmail(e.target.value)} />
               </label>
-              <button className={button} type="submit">{pending ? "Registrando…" : "Registrarme"}</button>
+              <button className="button" type="submit">{pending ? "Registrando…" : "Registrarme"}</button>
             </fieldset>
             {pending && <p role="status" className="sr-only">Registrando…</p>}
-            {message && <p role="alert" className="mt-4 text-sm">{message}</p>}
+            {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
           </form>
         ) : (
           <h2 role="status" className="text-xl font-bold">

@@ -1,0 +1,117 @@
+:root {
+  --motion-quick: 110ms;
+  --motion-control: 160ms;
+  --motion-enter: 260ms;
+  --motion-exit: 155ms;
+  --motion-route: 230ms;
+  --motion-stagger: 36ms;
+  --motion-pulse: 1300ms;
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-arrive: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.3, 1.15);
+}
+
+@keyframes enter-view {
+  from { opacity: 0.55; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes reveal-state {
+  from { opacity: 0.45; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes finish-view {
+  to { opacity: 0; }
+}
+
+@keyframes pulse-placeholder {
+  50% { opacity: 0.55; }
+}
+
+@layer components {
+  .view-enter { animation: enter-view var(--motion-route) var(--ease-arrive) backwards; }
+  .reveal-panel, .feedback-enter { animation: reveal-state var(--motion-enter) var(--ease-arrive) backwards; }
+  .action-arrow { transition: transform var(--motion-control) var(--ease-settle); }
+  .skeleton-block { animation: pulse-placeholder var(--motion-pulse) ease-in-out 4; }
+
+  .stagger > :nth-child(-n+4) { animation: reveal-state var(--motion-enter) var(--ease-arrive) backwards; }
+  .stagger > :nth-child(2) { animation-delay: var(--motion-stagger); }
+  .stagger > :nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+  .stagger > :nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+
+  .event-tools[open] .event-tools-panel { animation: reveal-state var(--motion-control) var(--ease-arrive) backwards; }
+
+  .event-tools::details-content {
+    opacity: 0;
+    transition-property: opacity, content-visibility;
+    transition-duration: var(--motion-exit);
+    transition-timing-function: var(--ease-leave);
+    transition-behavior: allow-discrete;
+  }
+
+  .event-tools[open]::details-content {
+    opacity: 1;
+    transition-duration: var(--motion-control);
+    transition-timing-function: var(--ease-arrive);
+  }
+
+  .dialog-panel {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: var(--motion-exit);
+    transition-timing-function: var(--ease-leave);
+    transition-behavior: allow-discrete;
+  }
+
+  .dialog-panel:not([open]), .dialog-panel:not([open])::backdrop { pointer-events: none; }
+
+  .dialog-panel[open] {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--motion-enter);
+    transition-timing-function: var(--ease-arrive);
+  }
+
+  .dialog-panel::backdrop {
+    background-color: transparent;
+    transition-property: background-color, display, overlay;
+    transition-duration: var(--motion-exit);
+    transition-behavior: allow-discrete;
+  }
+
+  .dialog-panel[open]::backdrop {
+    background-color: rgb(32 20 44 / 52%);
+    transition-duration: var(--motion-enter);
+  }
+
+  @starting-style {
+    .dialog-panel[open] { opacity: 0; transform: translateY(8px) scale(0.99); }
+    .dialog-panel[open]::backdrop { background-color: transparent; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  ::view-transition-old(root) { animation: finish-view var(--motion-exit) var(--ease-leave) both; }
+  ::view-transition-new(root) { animation: enter-view var(--motion-route) var(--ease-arrive) backwards; }
+  ::view-transition { pointer-events: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-quick: 0ms;
+    --motion-control: 0ms;
+    --motion-enter: 0ms;
+    --motion-exit: 0ms;
+    --motion-route: 0ms;
+    --motion-stagger: 0ms;
+  }
+
+  .view-enter, .stagger > :nth-child(-n+4), .reveal-panel, .feedback-enter,
+  .event-tools[open] .event-tools-panel, .skeleton-block { animation: none; }
+  :is(.button, .action-link):active:not(:disabled), .button:hover .action-arrow { transform: none; }
+}

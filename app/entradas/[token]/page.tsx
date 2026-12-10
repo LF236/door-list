@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { formatEventDate } from "../../event-registration";
+import { Suspense } from "react";
+import { AppFrame } from "../../ui/app-frame";
+import { EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../ui/event-presentation";
 import { ticketPath } from "../../ticket-access";
 import { loadTicket, ticketQr, type Ticket } from "../../ticket-server";
 
 const ticketStates = {
-  valid: { label: "Válida", style: "bg-emerald-100 text-emerald-950" },
-  used: { label: "Usada", style: "bg-slate-200 text-slate-950" },
-  revoked: { label: "Revocada", style: "bg-rose-100 text-rose-950" },
+  valid: { label: "Válida", style: "status-positive" },
+  used: { label: "Usada", style: "" },
+  revoked: { label: "Revocada", style: "status-negative" },
 };
 
 export const metadata: Metadata = {
@@ -15,89 +16,77 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function TicketPage({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
-  const { token } = await params;
-  const ticket = await loadTicket(token).catch(() => undefined);
-
+export default function TicketPage({ params }: { params: Promise<{ token: string }> }) {
   return (
-    <div className="mx-auto min-h-svh max-w-5xl px-6 py-8 sm:px-10">
-      <header>
-        <Link href="/" className="text-xl font-bold tracking-tight">door list.</Link>
-      </header>
-      <main className="py-12 sm:py-20">
-        {ticket ? <TicketDetails ticket={ticket} /> : (
-          <section className="ticket rounded-3xl bg-white p-7 sm:p-10">
-            {ticket === null ? (
-              <>
-                <h1 className="text-3xl font-bold">Entrada no disponible</h1>
-                <p className="mt-3 text-muted">Revisa que el enlace esté completo.</p>
-              </>
-            ) : (
-              <>
-                <h1 className="text-3xl font-bold">No pudimos cargar la entrada</h1>
-                <a className="mt-4 inline-block font-semibold underline" href={ticketPath(token)}>
-                  Reintentar
-                </a>
-              </>
-            )}
-          </section>
-        )}
-      </main>
-    </div>
+    <AppFrame>
+      <Suspense fallback={<TicketSkeleton />}>
+        <TicketContent params={params} />
+      </Suspense>
+    </AppFrame>
   );
 }
 
-function TicketDetails({ ticket }: { ticket: Ticket }) {
+async function TicketContent({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const ticket = await loadTicket(token).catch(() => undefined);
+
+  if (ticket === null) {
+    return <StatePanel heading="h1" title="Entrada no disponible" description="Revisa que el enlace esté completo." />;
+  }
+
+  if (!ticket) {
+    return (
+      <StatePanel heading="h1" title="No pudimos cargar la entrada">
+        <a className="button" href={ticketPath(token)}>Reintentar</a>
+      </StatePanel>
+    );
+  }
+
   const status = ticketStates[ticket.status];
   const qr = ticketQr(ticket.code);
 
   return (
-    <article className="ticket grid overflow-hidden rounded-3xl bg-white md:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="p-7 sm:p-12">
-        <p className="text-sm font-semibold text-muted">{ticket.ticket_name}</p>
-        <h1 className="mt-2 break-words text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-          {ticket.event_title}
-        </h1>
-        <dl className="mt-8 grid gap-5 sm:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted">Asistente</dt>
-            <dd className="mt-1 break-words font-semibold">{ticket.attendee_name}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Correo electrónico</dt>
-            <dd className="mt-1 break-words font-semibold">{ticket.attendee_email}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Fecha y hora (UTC−06:00)</dt>
-            <dd className="mt-1 font-semibold">
-              <time dateTime={ticket.starts_at}>{formatEventDate(ticket.starts_at)}</time>
-            </dd>
-          </div>
-          <div>
-            <dt className="text-sm text-muted">Lugar</dt>
-            <dd className="mt-1 break-words font-semibold">{ticket.venue}</dd>
-          </div>
-        </dl>
+    <article className="pass view-enter" aria-labelledby="ticket-title">
+      <header className="event-stage pass-heading">
+        <PortalArt />
+        <div className="relative">
+          <p className="stage-meta mb-2 font-medium [overflow-wrap:anywhere]">{ticket.ticket_name}</p>
+          <h1 id="ticket-title" className="stage-title text-[clamp(2rem,6vw,4.25rem)]">{ticket.event_title}</h1>
+        </div>
+      </header>
+      <div className="pass-scan">
+        <p className={`status-label ${status.style}`}><span className="sr-only">Estado de la entrada </span>{status.label}</p>
+        <img src={qr.dataUrl} width={qr.size} height={qr.size} alt="Código QR de la entrada" className="h-auto max-w-full bg-paper" />
+        <p className="min-w-0 text-sm text-muted">
+          Código de entrada <code className="pass-code mt-1 block">{ticket.code}</code>
+        </p>
       </div>
-      <div className="grid justify-items-center gap-4 border-t-2 border-dashed border-perforation bg-stub p-7 text-center md:self-stretch md:border-l-2 md:border-t-0">
-        <p className="text-sm font-semibold">
-          Estado <span className={`ml-1 rounded-full px-3 py-1 ${status.style}`}>{status.label}</span>
-        </p>
-        <img
-          src={qr.dataUrl}
-          width={qr.size}
-          height={qr.size}
-          alt="Código QR de la entrada"
-          className="h-auto max-w-full rounded-lg"
-        />
-        <p className="text-xs text-muted">
-          Código de entrada <code className="mt-1 block break-all text-ink">{ticket.code}</code>
-        </p>
+      <div className="pass-details">
+        <h2 className="section-title">Datos de la entrada</h2>
+        <dl className="event-facts mt-5">
+          <div><dt>Asistente</dt><dd>{ticket.attendee_name}</dd></div>
+          <div><dt>Correo electrónico</dt><dd>{ticket.attendee_email}</dd></div>
+        </dl>
+        <div className="mt-5 border-t border-line pt-5"><EventFacts startsAt={ticket.starts_at} venue={ticket.venue} /></div>
       </div>
     </article>
+  );
+}
+
+function TicketSkeleton() {
+  return (
+    <LoadingStatus label="Cargando entrada…">
+      <div className="pass">
+        <div className="event-stage pass-heading">
+          <span className="skeleton-block h-4 w-24" />
+          <span className="skeleton-block mt-4 h-12 w-4/5 max-w-md" />
+        </div>
+        <div className="pass-scan"><span className="skeleton-block aspect-square w-48 max-w-full bg-paper" /></div>
+        <div className="pass-details">
+          <span className="skeleton-block h-6 w-1/2" />
+          <span className="skeleton-block mt-5 h-16 w-full" />
+        </div>
+      </div>
+    </LoadingStatus>
   );
 }
