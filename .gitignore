@@ -19,3 +19,4 @@ supabase/.temp
 # Python cache
 __pycache__/
 *.pyc
+.vscode/
