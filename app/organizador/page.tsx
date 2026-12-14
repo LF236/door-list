@@ -1,38 +1,34 @@
 "use client";
 
-import { createClient, type Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { AppFrame } from "../ui/app-frame";
 import { Arrow, LoadingStatus, PortalArt, StatePanel } from "../ui/event-presentation";
 import { Modal } from "../ui/modal";
-import { isRegistrationDay, registrationPath } from "../event-registration";
+import { registrationPath } from "../../lib/event-registration";
+import { eventTimeZoneLabel, formatEventDate, formatLocalDateInput, formatNumber, isRegistrationDay } from "../../lib/format";
+import type { OrganizerEvent, OrganizerTicketType, RegistrationCounts } from "../../lib/events";
+import {
+  createOrganizerClient, persistEvent, persistTicketType, readOrganizerEvents, readRegistrationCounts,
+  removeEvent, removeTicketType,
+} from "../../lib/supabase/browser";
 
-type TicketType = { id: string; event_id: string; name: string; max_capacity: number };
-type Event = { id: string; title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: number | null; ticket_types: TicketType[] };
-type RegistrationCounts = { total: number; by_ticket_type: Partial<Record<string, number>> };
-type ListedEvent = Event & { registrationCounts: RegistrationCounts | null };
-type EventForm = { title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: string };
+type ListedEvent = OrganizerEvent & { registrationCounts: RegistrationCounts | null };
+type EventForm = Omit<OrganizerEvent, "id" | "ticketTypes" | "maxCapacity"> & { maxCapacity: string };
 type Feedback = { text: string; tone: "error" | "success" | "info" };
 type Confirmation = { ownerId: string; id: string; name: string; kind: "event" | "ticketType"; open: boolean };
 
-const emptyEvent: EventForm = { title: "", description: "", starts_at: "", venue: "", status: "borrador", max_capacity: "" };
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const supabase = url && key ? createClient(url, key) : null;
+const emptyEvent: EventForm = { title: "", description: "", startsAt: "", venue: "", status: "borrador", maxCapacity: "" };
+const supabase = createOrganizerClient();
 
-function localDate(value: string) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
-function remainingTickets(ticketType: TicketType, counts: RegistrationCounts | null) {
-  const confirmed = counts?.by_ticket_type[ticketType.id];
-  return confirmed === undefined ? null : Math.max(ticketType.max_capacity - confirmed, 0);
+function remainingTickets(ticketType: OrganizerTicketType, counts: RegistrationCounts | null) {
+  const confirmed = counts?.byTicketType[ticketType.id];
+  return confirmed === undefined ? null : Math.max(ticketType.maxCapacity - confirmed, 0);
 }
 
 function totalRemainingTickets(event: ListedEvent) {
   if (!event.registrationCounts) return null;
-  return event.ticket_types.reduce<number | null>((total, ticketType) => {
+  return event.ticketTypes.reduce<number | null>((total, ticketType) => {
     const remaining = remainingTickets(ticketType, event.registrationCounts);
     return total === null || remaining === null ? null : total + remaining;
   }, 0);
@@ -79,9 +75,7 @@ export default function OrganizerPage() {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      const { data, error } = await client.from("events")
-        .select("id,title,description,starts_at,venue,status,max_capacity,ticket_types(id,event_id,name,max_capacity)")
-        .eq("owner_id", ownerId).order("starts_at").abortSignal(signal);
+      const { events: ownedEvents, error } = await readOrganizerEvents(client, ownerId, signal);
       if (signal.aborted) return;
       if (error) {
         setMessage({ text: error.message, tone: "error" });
@@ -92,15 +86,10 @@ export default function OrganizerPage() {
         return;
       }
 
-      const ownedEvents = (data ?? []) as Event[];
-      let counts: Partial<Record<string, RegistrationCounts>> = {};
-      if (ownedEvents.length > 0) {
-        const result = await client.rpc("get_organizer_registration_counts", {
-          p_event_ids: ownedEvents.map(event => event.id),
-        }).abortSignal(signal);
-        if (signal.aborted) return;
-        if (!result.error && result.data) counts = result.data;
-      }
+      const counts = ownedEvents.length > 0
+        ? await readRegistrationCounts(client, ownedEvents.map(event => event.id), signal)
+        : {};
+      if (signal.aborted) return;
       setEventList({
         ownerId,
         events: ownedEvents.map(event => ({ ...event, registrationCounts: counts[event.id] ?? null })),
@@ -128,14 +117,17 @@ export default function OrganizerPage() {
   async function saveEvent(e: FormEvent) {
     e.preventDefault(); if (!supabase || !session) return;
     setBusy(true); setMessage(null);
-    const payload = { ...form, starts_at: new Date(form.starts_at).toISOString(), max_capacity: form.max_capacity ? Number(form.max_capacity) : null };
-    const { error } = editing ? await supabase.from("events").update(payload).eq("id", editing) : await supabase.from("events").insert(payload);
+    const { error } = await persistEvent(supabase, {
+      ...form,
+      startsAt: new Date(form.startsAt).toISOString(),
+      maxCapacity: form.maxCapacity ? Number(form.maxCapacity) : null,
+    }, editing);
     if (error) setMessage({ text: error.message, tone: "error" }); else { setEventEditorOwner(null); setMessage({ text: "Evento guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function deleteEvent(id: string) {
     if (!supabase || !session) return;
-    setBusy(true); const { error } = await supabase.from("events").delete().eq("id", id);
+    setBusy(true); const { error } = await removeEvent(supabase, id);
     if (error) {
       setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
         ? "Este evento tiene registros confirmados. Puedes volverlo a borrador para cerrar el registro."
@@ -146,14 +138,13 @@ export default function OrganizerPage() {
   async function saveTicketType(e: FormEvent) {
     e.preventDefault(); if (!supabase || !session || !ticketTypeEventId) return;
     setBusy(true); setMessage(null);
-    const payload = { name: ticketTypeName, max_capacity: Number(ticketTypeCapacity) };
-    const { error } = ticketTypeId ? await supabase.from("ticket_types").update(payload).eq("id", ticketTypeId) : await supabase.from("ticket_types").insert({ ...payload, event_id: ticketTypeEventId });
+    const { error } = await persistTicketType(supabase, ticketTypeEventId, ticketTypeName, Number(ticketTypeCapacity), ticketTypeId);
     if (error) setMessage({ text: error.message, tone: "error" }); else { closeTicketTypeEditor(); setTicketTypeId(null); setMessage({ text: "Tipo de entrada guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function deleteTicketType(id: string) {
     if (!supabase || !session) return;
-    setBusy(true); const { error } = await supabase.from("ticket_types").delete().eq("id", id);
+    setBusy(true); const { error } = await removeTicketType(supabase, id);
     if (error) {
       setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
         ? "Este tipo de entrada tiene registros confirmados y no se puede eliminar."
@@ -169,16 +160,16 @@ export default function OrganizerPage() {
       setMessage({ text: "Abre el enlace de registro y copia la dirección desde el navegador.", tone: "info" });
     }
   }
-  function openEventEditor(event?: Event) {
+  function openEventEditor(event?: OrganizerEvent) {
     setMessage(null);
     setEditing(event?.id ?? null);
     setForm(event ? {
       title: event.title,
       description: event.description,
-      starts_at: localDate(event.starts_at),
+      startsAt: formatLocalDateInput(event.startsAt),
       venue: event.venue,
       status: event.status,
-      max_capacity: event.max_capacity?.toString() ?? "",
+      maxCapacity: event.maxCapacity?.toString() ?? "",
     } : emptyEvent);
     setEventEditorOwner(userId ?? null);
   }
@@ -190,9 +181,9 @@ export default function OrganizerPage() {
     menu.querySelector("summary")?.focus();
   }
 
-  function editTicketType(trigger: HTMLButtonElement, eventId: string, ticketType?: TicketType) {
+  function editTicketType(trigger: HTMLButtonElement, eventId: string, ticketType?: OrganizerTicketType) {
     ticketTypeEditorTrigger.current = trigger;
-    setTicketTypeEventId(eventId); setTicketTypeId(ticketType?.id ?? null); setTicketTypeName(ticketType?.name ?? ""); setTicketTypeCapacity(ticketType?.max_capacity.toString() ?? "");
+    setTicketTypeEventId(eventId); setTicketTypeId(ticketType?.id ?? null); setTicketTypeName(ticketType?.name ?? ""); setTicketTypeCapacity(ticketType?.maxCapacity.toString() ?? "");
     window.requestAnimationFrame(() => ticketTypeNameInput.current?.focus());
   }
 
@@ -273,7 +264,7 @@ export default function OrganizerPage() {
                           </span>
                         </div>
                         <p className="mt-2 text-sm text-muted">
-                          <time dateTime={event.starts_at}>{new Date(event.starts_at).toLocaleString("es-MX")}</time>
+                          <time dateTime={event.startsAt}>{formatEventDate(event.startsAt)}</time> ({eventTimeZoneLabel})
                         </p>
                         <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{event.venue}</p>
                         {event.description && <p className="mt-3 max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{event.description}</p>}
@@ -301,20 +292,20 @@ export default function OrganizerPage() {
                     <dl className="mt-6 grid gap-x-6 gap-y-4 border-y border-line py-4 tabular-nums min-[23rem]:grid-cols-2 sm:grid-cols-3">
                       <div>
                         <dt className="text-sm text-muted">Registros confirmados</dt>
-                        <dd className="mt-1 font-semibold"><span key={confirmed} className="feedback-enter inline-block text-xl">{confirmed?.toLocaleString("es-MX") ?? "No disponible"}</span></dd>
+                        <dd className="mt-1 font-semibold"><span key={confirmed} className="feedback-enter inline-block text-xl">{confirmed === null ? "No disponible" : formatNumber(confirmed)}</span></dd>
                       </div>
                       <div>
                         <dt className="text-sm text-muted">Entradas disponibles</dt>
-                        <dd className="mt-1 font-semibold"><span key={available} className="feedback-enter inline-block text-xl">{available?.toLocaleString("es-MX") ?? "No disponible"}</span></dd>
+                        <dd className="mt-1 font-semibold"><span key={available} className="feedback-enter inline-block text-xl">{available === null ? "No disponible" : formatNumber(available)}</span></dd>
                       </div>
                       <div>
                         <dt className="text-sm text-muted">Aforo asignado</dt>
-                        <dd className="mt-1 text-xl font-semibold">{event.ticket_types.reduce((sum, ticketType) => sum + ticketType.max_capacity, 0)}
-                          <span className="text-sm font-normal text-muted">{event.max_capacity === null ? " sin límite total" : ` / ${event.max_capacity}`}</span>
+                        <dd className="mt-1 text-xl font-semibold">{event.ticketTypes.reduce((sum, ticketType) => sum + ticketType.maxCapacity, 0)}
+                          <span className="text-sm font-normal text-muted">{event.maxCapacity === null ? " sin límite total" : ` / ${event.maxCapacity}`}</span>
                         </dd>
                       </div>
                     </dl>
-                    {event.status === "publicado" && isRegistrationDay(event.starts_at) && (
+                    {event.status === "publicado" && isRegistrationDay(event.startsAt) && (
                       <div className="mt-2 flex flex-wrap gap-2 text-sm">
                         <a href={registrationPath(event.id)} className="action-link">Abrir registro público</a>
                         <button type="button" onClick={() => void copyRegistrationLink(event.id)} className="action-link">Copiar enlace</button>
@@ -326,13 +317,13 @@ export default function OrganizerPage() {
                         <h4 className="font-bold">Tipos de entrada</h4>
                         <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
                       </div>
-                      {event.ticket_types.length === 0 ? (
+                      {event.ticketTypes.length === 0 ? (
                         <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p>
                       ) : (
                         <ul className="mt-3 divide-y divide-line border-y border-line">
-                          {event.ticket_types.map(ticketType => {
+                          {event.ticketTypes.map(ticketType => {
                             const remaining = remainingTickets(ticketType, event.registrationCounts);
-                            const capacity = ticketType.max_capacity.toLocaleString("es-MX");
+                            const capacity = formatNumber(ticketType.maxCapacity);
 
                             return (
                               <li key={ticketType.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
@@ -341,7 +332,7 @@ export default function OrganizerPage() {
                                   <p className="text-sm text-muted tabular-nums">
                                     {remaining === null
                                       ? `Disponibilidad no disponible (${capacity} de aforo)`
-                                      : `${remaining.toLocaleString("es-MX")} de ${capacity} disponibles`}
+                                      : `${formatNumber(remaining)} de ${capacity} disponibles`}
                                   </p>
                                 </div>
                                 <div className="flex flex-wrap gap-2 text-sm">
@@ -390,11 +381,11 @@ export default function OrganizerPage() {
               </label>
               <label className="field-label">
                 Fecha y hora
-                <input className="field" type="datetime-local" required value={form.starts_at} onChange={e => setForm({ ...form, starts_at: e.target.value })} />
+                <input className="field" type="datetime-local" required value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} />
               </label>
               <label className="field-label">
                 Aforo total (opcional)
-                <input className="field" type="number" min="1" step="1" value={form.max_capacity} onChange={e => setForm({ ...form, max_capacity: e.target.value })} />
+                <input className="field" type="number" min="1" step="1" value={form.maxCapacity} onChange={e => setForm({ ...form, maxCapacity: e.target.value })} />
               </label>
               <label className="field-label col-span-full">
                 Descripción

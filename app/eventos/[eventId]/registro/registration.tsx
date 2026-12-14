@@ -1,41 +1,26 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
-import { isTicketAccessToken, ticketPath } from "../../../ticket-access";
+import { isTicketAccessToken, ticketPath } from "../../../../lib/ticket-access";
 import { registerForEvent } from "./actions";
 
-type TicketType = { id: string; name: string; available: boolean; remaining?: number };
-type PublicEvent = {
-  title: string;
-  description: string;
-  starts_at: string;
-  venue: string;
-  ticket_types: TicketType[];
-};
+import type { PublicRegistrationEvent } from "../../../../lib/events";
+import { formatNumber } from "../../../../lib/format";
+import { createPublicRegistrationClient, readRegistrationEvent } from "../../../../lib/supabase/browser";
+
 type EventRead =
   | { status: "loading" }
   | { status: "error" }
   | { status: "unavailable" }
-  | { status: "ready"; event: PublicEvent };
+  | { status: "ready"; event: PublicRegistrationEvent };
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const supabase = url && key ? createClient(url, key, {
-  auth: {
-    storageKey: "door-list-public-registration",
-    persistSession: false,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-  },
-  global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
-}) : null;
+const supabase = createPublicRegistrationClient();
 
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 function availabilityLabel(count: number) {
-  return `${count.toLocaleString("es-MX")} ${count === 1 ? "entrada disponible" : "entradas disponibles"}`;
+  return `${formatNumber(count)} ${count === 1 ? "entrada disponible" : "entradas disponibles"}`;
 }
 
 export default function Registration({ eventId }: { eventId: string }) {
@@ -60,13 +45,12 @@ export default function Registration({ eventId }: { eventId: string }) {
     }
 
     try {
-      const request = supabase.rpc("get_public_registration_event", { p_event_id: eventId });
-      const { data, error } = await (signal ? request.abortSignal(signal) : request);
+      const { event, error } = await readRegistrationEvent(supabase, eventId, signal);
       if (signal?.aborted) return;
       if (error) {
         setRead({ status: "error" });
       } else {
-        setRead(data ? { status: "ready", event: data as PublicEvent } : { status: "unavailable" });
+        setRead(event ? { status: "ready", event } : { status: "unavailable" });
       }
     } catch {
       if (!signal?.aborted) setRead({ status: "error" });
@@ -96,19 +80,19 @@ export default function Registration({ eventId }: { eventId: string }) {
       setMessage("Ingresa un correo electrónico válido.");
       return;
     }
-    if (!read.event.ticket_types.some(ticketType => ticketType.id === ticketTypeId && ticketType.available)) {
+    if (!read.event.ticketTypes.some(ticketType => ticketType.id === ticketTypeId && ticketType.available)) {
       setMessage("Elige un tipo de entrada disponible.");
       return;
     }
 
     setPending(true);
     try {
-      const data = await registerForEvent(eventId, ticketTypeId, name.trim(), email.trim());
+      const data = await registerForEvent({ eventId, ticketTypeId, name: name.trim(), email: email.trim() });
       switch (data.status) {
         case "confirmed":
           setConfirmedTicket({
-            name: data.ticket_name,
-            token: isTicketAccessToken(data.ticket_access_token) ? data.ticket_access_token : null,
+            name: data.ticketTypeName,
+            token: isTicketAccessToken(data.ticketAccessToken) ? data.ticketAccessToken : null,
             emailSent: data.emailSent,
           });
           break;
@@ -175,8 +159,8 @@ export default function Registration({ eventId }: { eventId: string }) {
   }
 
   const event = read.event;
-  const hasAvailableTicketTypes = event.ticket_types.some(ticketType => ticketType.available);
-  const totalRemaining = event.ticket_types.reduce<number | null>((total, ticketType) => {
+  const hasAvailableTicketTypes = event.ticketTypes.some(ticketType => ticketType.available);
+  const totalRemaining = event.ticketTypes.reduce<number | null>((total, ticketType) => {
     return total === null || ticketType.remaining === undefined ? null : total + ticketType.remaining;
   }, 0);
 
@@ -186,7 +170,7 @@ export default function Registration({ eventId }: { eventId: string }) {
         <PortalArt />
         <div className="stage-content">
           <h1 className="stage-title">{event.title}</h1>
-          <div className="mt-6"><EventFacts startsAt={event.starts_at} venue={event.venue} /></div>
+          <div className="mt-6"><EventFacts startsAt={event.startsAt} venue={event.venue} /></div>
           {event.description && (
             <p className="stage-meta mt-5 max-w-prose whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{event.description}</p>
           )}
@@ -224,7 +208,7 @@ export default function Registration({ eventId }: { eventId: string }) {
                 Tipo de entrada
                 <select required className="field" value={ticketTypeId} onChange={e => setTicketTypeId(e.target.value)}>
                   <option value="" disabled>Elige tu entrada</option>
-                  {event.ticket_types.map(ticketType => (
+                  {event.ticketTypes.map(ticketType => (
                     <option key={ticketType.id} value={ticketType.id} disabled={!ticketType.available}>
                       {ticketType.name}
                       {!ticketType.available ? " · Agotada" : ticketType.remaining !== undefined && ` · ${availabilityLabel(ticketType.remaining)}`}

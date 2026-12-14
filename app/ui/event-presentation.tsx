@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatEventDate } from "../event-registration";
+import { eventTimeZoneLabel, formatEventDate } from "../../lib/format";
 
 export function PortalArt() {
   return (
@@ -27,7 +27,7 @@ export function EventFacts({ startsAt, venue }: { startsAt: string; venue: strin
   return (
     <dl className="event-facts">
       <div>
-        <dt>Fecha y hora (UTC−06:00)</dt>
+        <dt>Fecha y hora ({eventTimeZoneLabel})</dt>
         <dd><time dateTime={startsAt}>{formatEventDate(startsAt)}</time></dd>
       </div>
       <div><dt>Lugar</dt><dd>{venue}</dd></div>

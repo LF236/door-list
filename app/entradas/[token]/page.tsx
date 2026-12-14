@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppFrame } from "../../ui/app-frame";
 import { EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../ui/event-presentation";
-import { ticketPath } from "../../ticket-access";
-import { loadTicket, ticketQr, type Ticket } from "../../ticket-server";
+import { ticketPath } from "../../../lib/ticket-access";
+import { loadTicket } from "../../../lib/supabase/server";
+import { ticketQr } from "../../../lib/ticket-qr";
 
 const ticketStates = {
   valid: { label: "Válida", style: "status-positive" },
@@ -50,8 +51,8 @@ async function TicketContent({ params }: { params: Promise<{ token: string }> })
       <header className="event-stage pass-heading">
         <PortalArt />
         <div className="relative">
-          <p className="stage-meta mb-2 font-medium [overflow-wrap:anywhere]">{ticket.ticket_name}</p>
-          <h1 id="ticket-title" className="stage-title text-[clamp(2rem,6vw,4.25rem)]">{ticket.event_title}</h1>
+          <p className="stage-meta mb-2 font-medium [overflow-wrap:anywhere]">{ticket.ticketTypeName}</p>
+          <h1 id="ticket-title" className="stage-title text-[clamp(2rem,6vw,4.25rem)]">{ticket.eventTitle}</h1>
         </div>
       </header>
       <div className="pass-scan">
@@ -64,10 +65,10 @@ async function TicketContent({ params }: { params: Promise<{ token: string }> })
       <div className="pass-details">
         <h2 className="section-title">Datos de la entrada</h2>
         <dl className="event-facts mt-5">
-          <div><dt>Asistente</dt><dd>{ticket.attendee_name}</dd></div>
-          <div><dt>Correo electrónico</dt><dd>{ticket.attendee_email}</dd></div>
+          <div><dt>Asistente</dt><dd>{ticket.attendeeName}</dd></div>
+          <div><dt>Correo electrónico</dt><dd>{ticket.attendeeEmail}</dd></div>
         </dl>
-        <div className="mt-5 border-t border-line pt-5"><EventFacts startsAt={ticket.starts_at} venue={ticket.venue} /></div>
+        <div className="mt-5 border-t border-line pt-5"><EventFacts startsAt={ticket.startsAt} venue={ticket.venue} /></div>
       </div>
     </article>
   );

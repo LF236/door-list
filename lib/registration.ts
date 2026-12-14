@@ -1,0 +1,23 @@
+export type RegistrationRequest = {
+  eventId: string;
+  ticketTypeId: string;
+  name: string;
+  email: string;
+};
+
+export type RegistrationFailure =
+  | "duplicate_email"
+  | "event_unavailable"
+  | "ticket_unavailable"
+  | "invalid_name"
+  | "invalid_email"
+  | "retry";
+
+export type RegistrationConfirmation = {
+  status: "confirmed";
+  ticketTypeName: string;
+  ticketAccessToken?: string;
+};
+
+export type RegistrationResult = RegistrationConfirmation | { status: RegistrationFailure };
+export type RegistrationResponse = RegistrationConfirmation & { emailSent: boolean };

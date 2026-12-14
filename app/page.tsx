@@ -4,63 +4,14 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppFrame } from "./ui/app-frame";
 import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "./ui/event-presentation";
-import { eventTimeZone, isRegistrationDay, registrationPath } from "./event-registration";
+import { formatShortEventDate } from "../lib/format";
+import { registrationPath } from "../lib/event-registration";
+import { loadOpenEvents } from "../lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Eventos | Door List",
   description: "Consulta los eventos con registro abierto en Door List.",
 };
-
-type PublicEvent = {
-  id: string;
-  title: string;
-  starts_at: string;
-  venue: string;
-  description: string;
-};
-
-async function loadOpenEvents(now: Date): Promise<PublicEvent[] | null> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return null;
-
-  try {
-    const endpoint = new URL("/rest/v1/events", url);
-    endpoint.search = new URLSearchParams({
-      select: "id,title,starts_at,venue,description",
-      status: "eq.publicado",
-      order: "starts_at.asc,id.asc",
-      limit: "100",
-    }).toString();
-
-    const events: PublicEvent[] = [];
-    const signal = AbortSignal.timeout(8000);
-    let offset = 0;
-
-    while (true) {
-      endpoint.searchParams.set("offset", String(offset));
-      const response = await fetch(endpoint.toString(), {
-        cache: "no-store",
-        headers: { apikey: key },
-        signal,
-      });
-      if (!response.ok) return null;
-
-      const page: PublicEvent[] = await response.json();
-      if (page.length === 0) return events;
-      events.push(...page.filter(event => isRegistrationDay(event.starts_at, now)));
-      offset += page.length;
-    }
-  } catch {
-    return null;
-  }
-}
-
-const shortEventDate = new Intl.DateTimeFormat("es-MX", {
-  timeZone: eventTimeZone,
-  month: "short",
-  day: "numeric",
-});
 
 export default function Home() {
   return (
@@ -101,7 +52,7 @@ async function OpenEvents() {
         <div className="stage-content flex flex-col justify-center">
           <h2 id={`event-${featured.id}`} className="stage-title">{featured.title}</h2>
           <div className="mt-6">
-            <EventFacts startsAt={featured.starts_at} venue={featured.venue} />
+            <EventFacts startsAt={featured.startsAt} venue={featured.venue} />
           </div>
           {featured.description && (
             <p className="stage-meta mt-5 max-w-prose whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">
@@ -119,9 +70,7 @@ async function OpenEvents() {
           <h2 id="more-events" className="section-title mb-4">Más eventos</h2>
           <ul className="event-index stagger">
             {upcoming.map(event => {
-              const parts = shortEventDate.formatToParts(new Date(event.starts_at));
-              const day = parts.find(part => part.type === "day")?.value;
-              const month = parts.find(part => part.type === "month")?.value;
+              const { day, month } = formatShortEventDate(event.startsAt);
 
               return (
                 <li key={event.id} className="event-row">
@@ -131,7 +80,7 @@ async function OpenEvents() {
                   </div>
                   <article aria-labelledby={`event-${event.id}`} className="min-w-0">
                     <h3 id={`event-${event.id}`} className="text-lg font-semibold [overflow-wrap:anywhere]">{event.title}</h3>
-                    <div className="mt-3"><EventFacts startsAt={event.starts_at} venue={event.venue} /></div>
+                    <div className="mt-3"><EventFacts startsAt={event.startsAt} venue={event.venue} /></div>
                     {event.description && (
                       <p className="mt-3 max-w-prose whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{event.description}</p>
                     )}
