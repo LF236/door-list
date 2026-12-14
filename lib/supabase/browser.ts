@@ -4,7 +4,7 @@ import {
   eventPayload, newTicketTypePayload, mapOrganizerEvent, mapRegistrationCounts, mapRegistrationEvent, ticketTypePayload,
   type RegistrationCountsRow, type RegistrationEventRow,
 } from "./mappers";
-import type { OrganizerEvent, RegistrationCounts } from "../events";
+import type { OrganizerEvent } from "../events";
 
 export function createOrganizerClient() {
   return supabaseConfig ? createClient(supabaseConfig.url, supabaseConfig.key) : null;
@@ -38,16 +38,18 @@ export async function readOrganizerEvents(client: Client, ownerId: string, signa
 }
 
 export async function readRegistrationCounts(client: Client, eventIds: string[], signal: AbortSignal) {
-  const { data, error } = await client.rpc("get_organizer_registration_counts", {
-    p_event_ids: eventIds,
-  }).abortSignal(signal);
-  const counts: Partial<Record<string, RegistrationCounts>> = {};
-  if (!error && data) {
-    for (const [id, row] of Object.entries(data as Record<string, RegistrationCountsRow>)) {
-      counts[id] = mapRegistrationCounts(row);
-    }
+  try {
+    const { data, error } = await client.rpc("get_organizer_registration_counts", {
+      p_event_ids: eventIds,
+    }).abortSignal(signal);
+    if (error || !data) return {};
+    return Object.fromEntries(
+      Object.entries(data as Record<string, RegistrationCountsRow>)
+        .map(([id, row]) => [id, mapRegistrationCounts(row)]),
+    );
+  } catch {
+    return {};
   }
-  return counts;
 }
 
 export function persistEvent(client: Client, event: Omit<OrganizerEvent, "id" | "ticketTypes">, id: string | null) {

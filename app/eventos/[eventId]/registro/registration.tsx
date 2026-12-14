@@ -3,10 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
 import { isTicketAccessToken, ticketPath } from "../../../../lib/ticket-access";
-import { registerForEvent } from "./actions";
-
 import type { PublicRegistrationEvent } from "../../../../lib/events";
 import { formatNumber } from "../../../../lib/format";
+import type { ApiError, RegistrationRequest, RegistrationResponse } from "../../../../lib/registration";
 import { createPublicRegistrationClient, readRegistrationEvent } from "../../../../lib/supabase/browser";
 
 type EventRead =
@@ -17,6 +16,7 @@ type EventRead =
 
 const supabase = createPublicRegistrationClient();
 
+const registrationFailed = "No pudimos comprobar si se completó el registro. Intenta de nuevo con el mismo correo.";
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 function availabilityLabel(count: number) {
@@ -87,15 +87,24 @@ export default function Registration({ eventId }: { eventId: string }) {
 
     setPending(true);
     try {
-      const data = await registerForEvent({ eventId, ticketTypeId, name: name.trim(), email: email.trim() });
-      switch (data.status) {
-        case "confirmed":
-          setConfirmedTicket({
-            name: data.ticketTypeName,
-            token: isTicketAccessToken(data.ticketAccessToken) ? data.ticketAccessToken : null,
-            emailSent: data.emailSent,
-          });
-          break;
+      const request: RegistrationRequest = { eventId, ticketTypeId, name: name.trim(), email: email.trim() };
+      const response = await fetch("/api/registros", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
+      if (response.ok) {
+        const data: RegistrationResponse = await response.json();
+        setConfirmedTicket({
+          name: data.ticketTypeName,
+          token: isTicketAccessToken(data.ticketAccessToken) ? data.ticketAccessToken : null,
+          emailSent: data.emailSent,
+        });
+        return;
+      }
+
+      const failure: ApiError = await response.json();
+      switch (failure.error) {
         case "duplicate_email":
           setMessage("Este correo ya está registrado para el evento.");
           break;
@@ -117,10 +126,10 @@ export default function Registration({ eventId }: { eventId: string }) {
           setMessage("La disponibilidad se está actualizando. Intenta de nuevo.");
           break;
         default:
-          setMessage("No pudimos comprobar si se completó el registro. Intenta de nuevo con el mismo correo.");
+          setMessage(registrationFailed);
       }
     } catch {
-      setMessage("No pudimos comprobar si se completó el registro. Intenta de nuevo con el mismo correo.");
+      setMessage(registrationFailed);
     } finally {
       setPending(false);
     }
@@ -230,9 +239,12 @@ export default function Registration({ eventId }: { eventId: string }) {
             {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
           </form>
         ) : (
-          <h2 role="status" className="text-xl font-bold">
-            {totalRemaining === null ? "Ya no quedan entradas disponibles" : availabilityLabel(totalRemaining)}
-          </h2>
+          <>
+            <h2 role="status" className="text-xl font-bold">
+              {totalRemaining === null ? "Ya no quedan entradas disponibles" : availabilityLabel(totalRemaining)}
+            </h2>
+            {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
+          </>
         )}
       </div>
     </article>

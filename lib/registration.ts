@@ -21,3 +21,5 @@ export type RegistrationConfirmation = {
 
 export type RegistrationResult = RegistrationConfirmation | { status: RegistrationFailure };
 export type RegistrationResponse = RegistrationConfirmation & { emailSent: boolean };
+
+export type ApiError = { error: string };

@@ -57,9 +57,24 @@ export default function OrganizerPage() {
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     const client = supabase;
-    client.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data: listener } = client.auth.onAuthStateChange((_event, next) => { setSession(next); if (!next) setEventList(null); });
-    return () => listener.subscription.unsubscribe();
+    let active = true;
+    void client.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) throw error;
+      setSession(data.session);
+    }).catch(() => {
+      if (active) setMessage({ text: "No pudimos comprobar tu sesión. Vuelve a iniciar sesión.", tone: "error" });
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    const { data: listener } = client.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      if (!next) setEventList(null);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const userId = session?.user.id;
@@ -75,25 +90,27 @@ export default function OrganizerPage() {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      const { events: ownedEvents, error } = await readOrganizerEvents(client, ownerId, signal);
-      if (signal.aborted) return;
-      if (error) {
-        setMessage({ text: error.message, tone: "error" });
+      try {
+        const { events: ownedEvents, error } = await readOrganizerEvents(client, ownerId, signal);
+        if (signal.aborted) return;
+        if (error) throw error;
+
+        const counts = ownedEvents.length > 0
+          ? await readRegistrationCounts(client, ownedEvents.map(event => event.id), signal)
+          : {};
+        if (signal.aborted) return;
+        setEventList({
+          ownerId,
+          events: ownedEvents.map(event => ({ ...event, registrationCounts: counts[event.id] ?? null })),
+        });
+      } catch {
+        if (signal.aborted) return;
+        setMessage({ text: "No pudimos cargar tus eventos. Vuelve a abrir el panel para reintentar.", tone: "error" });
         setEventList(previous => previous?.ownerId === ownerId ? {
           ownerId,
           events: previous.events.map(event => ({ ...event, registrationCounts: null })),
         } : previous);
-        return;
       }
-
-      const counts = ownedEvents.length > 0
-        ? await readRegistrationCounts(client, ownedEvents.map(event => event.id), signal)
-        : {};
-      if (signal.aborted) return;
-      setEventList({
-        ownerId,
-        events: ownedEvents.map(event => ({ ...event, registrationCounts: counts[event.id] ?? null })),
-      });
     }
 
     const refreshEvents = () => { if (!document.hidden) void loadEvents(); };
@@ -107,51 +124,149 @@ export default function OrganizerPage() {
     };
   }, [userId, eventsVersion]);
 
-  async function signIn(e: FormEvent) {
-    e.preventDefault(); if (!supabase) return;
-    setBusy(true); setMessage(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setMessage({ text: error.message, tone: "error" });
-    setBusy(false);
+  async function runMutation(fallback: string, mutate: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await mutate();
+    } catch {
+      setMessage({ text: fallback, tone: "error" });
+    } finally {
+      setBusy(false);
+    }
   }
-  async function saveEvent(e: FormEvent) {
-    e.preventDefault(); if (!supabase || !session) return;
-    setBusy(true); setMessage(null);
-    const { error } = await persistEvent(supabase, {
-      ...form,
-      startsAt: new Date(form.startsAt).toISOString(),
-      maxCapacity: form.maxCapacity ? Number(form.maxCapacity) : null,
-    }, editing);
-    if (error) setMessage({ text: error.message, tone: "error" }); else { setEventEditorOwner(null); setMessage({ text: "Evento guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
-    setBusy(false);
+
+  function showMutationSuccess(text: string) {
+    setMessage({ text, tone: "success" });
+    setEventsVersion(version => version + 1);
   }
+
+  async function signIn(event: FormEvent) {
+    event.preventDefault();
+    const client = supabase;
+    if (!client) return;
+
+    await runMutation("No pudimos iniciar sesión. Intenta de nuevo.", async () => {
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error?.code === "invalid_credentials") {
+        setMessage({ text: "Revisa el correo y la contraseña e intenta de nuevo.", tone: "error" });
+      } else if (error) {
+        throw error;
+      }
+    });
+  }
+
+  async function signOut() {
+    const client = supabase;
+    if (!client) return;
+    await runMutation("No pudimos cerrar la sesión. Intenta de nuevo.", async () => {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+    });
+  }
+
+  async function saveEvent(event: FormEvent) {
+    event.preventDefault();
+    const client = supabase;
+    if (!client || !session) return;
+
+    await runMutation("No pudimos guardar el evento. Revisa los datos e intenta de nuevo.", async () => {
+      const startsAt = new Date(form.startsAt);
+      if (!Number.isFinite(startsAt.getTime())) {
+        setMessage({ text: "Ingresa una fecha y hora válidas.", tone: "error" });
+        return;
+      }
+
+      const { error } = await persistEvent(client, {
+        ...form,
+        startsAt: startsAt.toISOString(),
+        maxCapacity: form.maxCapacity ? Number(form.maxCapacity) : null,
+      }, editing);
+      if (error?.code === "23514" && error.message.includes("published_event_has_ticket_type")) {
+        setMessage({ text: "Agrega al menos un tipo de entrada antes de publicar el evento.", tone: "error" });
+        return;
+      }
+      if (error?.code === "23514" && error.message.includes("menor que la suma de los aforos asignados")) {
+        setMessage({ text: "El aforo total debe cubrir las plazas asignadas a los tipos de entrada.", tone: "error" });
+        return;
+      }
+      if (error) throw error;
+
+      setEventEditorOwner(null);
+      showMutationSuccess("Evento guardado.");
+    });
+  }
+
   async function deleteEvent(id: string) {
-    if (!supabase || !session) return;
-    setBusy(true); const { error } = await removeEvent(supabase, id);
-    if (error) {
-      setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
-        ? "Este evento tiene registros confirmados. Puedes volverlo a borrador para cerrar el registro."
-        : error.message });
-    } else { if (editing === id) { setEditing(null); setForm(emptyEvent); } setTicketTypeEventId(null); setMessage({ text: "Evento eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
-    setBusy(false);
+    const client = supabase;
+    if (!client || !session) return;
+
+    await runMutation("No pudimos eliminar el evento. Intenta de nuevo.", async () => {
+      const { error } = await removeEvent(client, id);
+      if (error?.code === "23503" && error.message.includes("registrations")) {
+        setMessage({ text: "Este evento tiene registros confirmados. Puedes volverlo a borrador para cerrar el registro.", tone: "error" });
+        return;
+      }
+      if (error) throw error;
+
+      if (editing === id) {
+        setEditing(null);
+        setForm(emptyEvent);
+      }
+      setTicketTypeEventId(null);
+      showMutationSuccess("Evento eliminado.");
+    });
   }
-  async function saveTicketType(e: FormEvent) {
-    e.preventDefault(); if (!supabase || !session || !ticketTypeEventId) return;
-    setBusy(true); setMessage(null);
-    const { error } = await persistTicketType(supabase, ticketTypeEventId, ticketTypeName, Number(ticketTypeCapacity), ticketTypeId);
-    if (error) setMessage({ text: error.message, tone: "error" }); else { closeTicketTypeEditor(); setTicketTypeId(null); setMessage({ text: "Tipo de entrada guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
-    setBusy(false);
+
+  async function saveTicketType(event: FormEvent) {
+    event.preventDefault();
+    const client = supabase;
+    if (!client || !session || !ticketTypeEventId) return;
+
+    await runMutation("No pudimos guardar el tipo de entrada. Revisa los datos e intenta de nuevo.", async () => {
+      const { error } = await persistTicketType(client, ticketTypeEventId, ticketTypeName, Number(ticketTypeCapacity), ticketTypeId);
+      if (error?.code === "23505") {
+        setMessage({ text: "Ya hay un tipo de entrada con ese nombre para el evento.", tone: "error" });
+        return;
+      }
+      if (error?.code === "23514" && error.message.includes("menor que el número de registros confirmados")) {
+        setMessage({ text: "El aforo debe cubrir los registros ya confirmados para este tipo de entrada.", tone: "error" });
+        return;
+      }
+      if (error?.code === "23514" && error.message.includes("supera el límite del evento")) {
+        setMessage({ text: "Reduce el aforo de este tipo de entrada o aumenta el límite del evento.", tone: "error" });
+        return;
+      }
+      if (error) throw error;
+
+      closeTicketTypeEditor();
+      setTicketTypeId(null);
+      showMutationSuccess("Tipo de entrada guardado.");
+    });
   }
+
   async function deleteTicketType(id: string) {
-    if (!supabase || !session) return;
-    setBusy(true); const { error } = await removeTicketType(supabase, id);
-    if (error) {
-      setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
-        ? "Este tipo de entrada tiene registros confirmados y no se puede eliminar."
-        : error.message });
-    } else { setTicketTypeEventId(null); setMessage({ text: "Tipo de entrada eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
-    setBusy(false);
+    const client = supabase;
+    if (!client || !session) return;
+
+    await runMutation("No pudimos eliminar el tipo de entrada. Intenta de nuevo.", async () => {
+      const { error } = await removeTicketType(client, id);
+      if (error?.code === "23503" && error.message.includes("registrations")) {
+        setMessage({ text: "Este tipo de entrada tiene registros confirmados y no se puede eliminar.", tone: "error" });
+        return;
+      }
+      if (error?.code === "23514" && error.message.includes("published_event_has_ticket_type")) {
+        setMessage({ text: "Vuelve el evento a borrador para eliminar su último tipo de entrada.", tone: "error" });
+        return;
+      }
+      if (error) throw error;
+
+      setTicketTypeEventId(null);
+      showMutationSuccess("Tipo de entrada eliminado.");
+    });
   }
+
   async function copyRegistrationLink(eventId: string) {
     try {
       await navigator.clipboard.writeText(new URL(registrationPath(eventId), window.location.origin).href);
@@ -198,7 +313,7 @@ export default function OrganizerPage() {
 
   return (
     <AppFrame current="organizer" headerAction={session && (
-      <button type="button" className="action-link" onClick={() => void supabase?.auth.signOut()}>Cerrar sesión</button>
+      <button type="button" className="action-link" disabled={busy} onClick={() => void signOut()}>Cerrar sesión</button>
     )}>
       {!supabase ? (
         <StatePanel heading="h1" title="Panel del organizador" description="Configura las variables públicas de Supabase para usar el panel." />
