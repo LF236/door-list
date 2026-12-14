@@ -8,10 +8,10 @@ type RegistrationResult =
   | { status: "confirmed"; ticket_name: string; ticket_access_token?: string }
   | { status: "duplicate_email" | "event_unavailable" | "ticket_unavailable" | "invalid_name" | "invalid_email" | "retry" };
 
-export async function registerForEvent(eventId: string, ticketId: string, name: string, email: string) {
+export async function registerForEvent(eventId: string, ticketTypeId: string, name: string, email: string) {
   const result = await ticketRpc<RegistrationResult>("register_for_event", {
     p_event_id: eventId,
-    p_ticket_type_id: ticketId,
+    p_ticket_type_id: ticketTypeId,
     p_name: name,
     p_email: email,
   });

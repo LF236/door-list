@@ -7,13 +7,13 @@ import { Arrow, LoadingStatus, PortalArt, StatePanel } from "../ui/event-present
 import { Modal } from "../ui/modal";
 import { isRegistrationDay, registrationPath } from "../event-registration";
 
-type Ticket = { id: string; event_id: string; name: string; max_capacity: number };
-type Event = { id: string; title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: number | null; ticket_types: Ticket[] };
+type TicketType = { id: string; event_id: string; name: string; max_capacity: number };
+type Event = { id: string; title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: number | null; ticket_types: TicketType[] };
 type RegistrationCounts = { total: number; by_ticket_type: Partial<Record<string, number>> };
 type ListedEvent = Event & { registrationCounts: RegistrationCounts | null };
 type EventForm = { title: string; description: string; starts_at: string; venue: string; status: "borrador" | "publicado"; max_capacity: string };
 type Feedback = { text: string; tone: "error" | "success" | "info" };
-type Confirmation = { ownerId: string; id: string; name: string; kind: "event" | "ticket"; open: boolean };
+type Confirmation = { ownerId: string; id: string; name: string; kind: "event" | "ticketType"; open: boolean };
 
 const emptyEvent: EventForm = { title: "", description: "", starts_at: "", venue: "", status: "borrador", max_capacity: "" };
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,20 +25,20 @@ function localDate(value: string) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function remainingTickets(ticket: Ticket, counts: RegistrationCounts | null) {
-  const confirmed = counts?.by_ticket_type[ticket.id];
-  return confirmed === undefined ? null : Math.max(ticket.max_capacity - confirmed, 0);
+function remainingTickets(ticketType: TicketType, counts: RegistrationCounts | null) {
+  const confirmed = counts?.by_ticket_type[ticketType.id];
+  return confirmed === undefined ? null : Math.max(ticketType.max_capacity - confirmed, 0);
 }
 
 function totalRemainingTickets(event: ListedEvent) {
   if (!event.registrationCounts) return null;
-  return event.ticket_types.reduce<number | null>((total, ticket) => {
-    const remaining = remainingTickets(ticket, event.registrationCounts);
+  return event.ticket_types.reduce<number | null>((total, ticketType) => {
+    const remaining = remainingTickets(ticketType, event.registrationCounts);
     return total === null || remaining === null ? null : total + remaining;
   }, 0);
 }
 
-export default function Organizador() {
+export default function OrganizerPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -51,12 +51,12 @@ export default function Organizador() {
   const [eventsVersion, setEventsVersion] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<EventForm>(emptyEvent);
-  const [ticketEvent, setTicketEvent] = useState<string | null>(null);
-  const [ticketId, setTicketId] = useState<string | null>(null);
-  const [ticketName, setTicketName] = useState("");
-  const [ticketCapacity, setTicketCapacity] = useState("");
-  const ticketNameInput = useRef<HTMLInputElement>(null);
-  const ticketEditorTrigger = useRef<HTMLButtonElement>(null);
+  const [ticketTypeEventId, setTicketTypeEventId] = useState<string | null>(null);
+  const [ticketTypeId, setTicketTypeId] = useState<string | null>(null);
+  const [ticketTypeName, setTicketTypeName] = useState("");
+  const [ticketTypeCapacity, setTicketTypeCapacity] = useState("");
+  const ticketTypeNameInput = useRef<HTMLInputElement>(null);
+  const ticketTypeEditorTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -140,25 +140,25 @@ export default function Organizador() {
       setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
         ? "Este evento tiene registros confirmados. Puedes volverlo a borrador para cerrar el registro."
         : error.message });
-    } else { if (editing === id) { setEditing(null); setForm(emptyEvent); } setTicketEvent(null); setMessage({ text: "Evento eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
+    } else { if (editing === id) { setEditing(null); setForm(emptyEvent); } setTicketTypeEventId(null); setMessage({ text: "Evento eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
-  async function saveTicket(e: FormEvent) {
-    e.preventDefault(); if (!supabase || !session || !ticketEvent) return;
+  async function saveTicketType(e: FormEvent) {
+    e.preventDefault(); if (!supabase || !session || !ticketTypeEventId) return;
     setBusy(true); setMessage(null);
-    const payload = { name: ticketName, max_capacity: Number(ticketCapacity) };
-    const { error } = ticketId ? await supabase.from("ticket_types").update(payload).eq("id", ticketId) : await supabase.from("ticket_types").insert({ ...payload, event_id: ticketEvent });
-    if (error) setMessage({ text: error.message, tone: "error" }); else { closeTicketEditor(); setTicketId(null); setMessage({ text: "Tipo de entrada guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
+    const payload = { name: ticketTypeName, max_capacity: Number(ticketTypeCapacity) };
+    const { error } = ticketTypeId ? await supabase.from("ticket_types").update(payload).eq("id", ticketTypeId) : await supabase.from("ticket_types").insert({ ...payload, event_id: ticketTypeEventId });
+    if (error) setMessage({ text: error.message, tone: "error" }); else { closeTicketTypeEditor(); setTicketTypeId(null); setMessage({ text: "Tipo de entrada guardado.", tone: "success" }); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
-  async function deleteTicket(id: string) {
+  async function deleteTicketType(id: string) {
     if (!supabase || !session) return;
     setBusy(true); const { error } = await supabase.from("ticket_types").delete().eq("id", id);
     if (error) {
       setMessage({ tone: "error", text: error.code === "23503" && error.message.includes("registrations")
         ? "Este tipo de entrada tiene registros confirmados y no se puede eliminar."
         : error.message });
-    } else { setTicketEvent(null); setMessage({ text: "Tipo de entrada eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
+    } else { setTicketTypeEventId(null); setMessage({ text: "Tipo de entrada eliminado.", tone: "success" }); setEventsVersion(version => version + 1); }
     setBusy(false);
   }
   async function copyRegistrationLink(eventId: string) {
@@ -190,15 +190,15 @@ export default function Organizador() {
     menu.querySelector("summary")?.focus();
   }
 
-  function editTicket(trigger: HTMLButtonElement, eventId: string, ticket?: Ticket) {
-    ticketEditorTrigger.current = trigger;
-    setTicketEvent(eventId); setTicketId(ticket?.id ?? null); setTicketName(ticket?.name ?? ""); setTicketCapacity(ticket?.max_capacity.toString() ?? "");
-    window.requestAnimationFrame(() => ticketNameInput.current?.focus());
+  function editTicketType(trigger: HTMLButtonElement, eventId: string, ticketType?: TicketType) {
+    ticketTypeEditorTrigger.current = trigger;
+    setTicketTypeEventId(eventId); setTicketTypeId(ticketType?.id ?? null); setTicketTypeName(ticketType?.name ?? ""); setTicketTypeCapacity(ticketType?.max_capacity.toString() ?? "");
+    window.requestAnimationFrame(() => ticketTypeNameInput.current?.focus());
   }
 
-  function closeTicketEditor() {
-    setTicketEvent(null);
-    ticketEditorTrigger.current?.focus();
+  function closeTicketTypeEditor() {
+    setTicketTypeEventId(null);
+    ticketTypeEditorTrigger.current?.focus();
   }
 
   function dismissConfirmation() {
@@ -309,7 +309,7 @@ export default function Organizador() {
                       </div>
                       <div>
                         <dt className="text-sm text-muted">Aforo asignado</dt>
-                        <dd className="mt-1 text-xl font-semibold">{event.ticket_types.reduce((sum, ticket) => sum + ticket.max_capacity, 0)}
+                        <dd className="mt-1 text-xl font-semibold">{event.ticket_types.reduce((sum, ticketType) => sum + ticketType.max_capacity, 0)}
                           <span className="text-sm font-normal text-muted">{event.max_capacity === null ? " sin límite total" : ` / ${event.max_capacity}`}</span>
                         </dd>
                       </div>
@@ -324,20 +324,20 @@ export default function Organizador() {
                     <div className="mt-5 border-t border-line pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-x-3">
                         <h4 className="font-bold">Tipos de entrada</h4>
-                        <button type="button" onClick={clickEvent => editTicket(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
+                        <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
                       </div>
                       {event.ticket_types.length === 0 ? (
                         <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p>
                       ) : (
                         <ul className="mt-3 divide-y divide-line border-y border-line">
-                          {event.ticket_types.map(ticket => {
-                            const remaining = remainingTickets(ticket, event.registrationCounts);
-                            const capacity = ticket.max_capacity.toLocaleString("es-MX");
+                          {event.ticket_types.map(ticketType => {
+                            const remaining = remainingTickets(ticketType, event.registrationCounts);
+                            const capacity = ticketType.max_capacity.toLocaleString("es-MX");
 
                             return (
-                              <li key={ticket.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                              <li key={ticketType.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
                                 <div className="min-w-0">
-                                  <p className="font-semibold [overflow-wrap:anywhere]">{ticket.name}</p>
+                                  <p className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</p>
                                   <p className="text-sm text-muted tabular-nums">
                                     {remaining === null
                                       ? `Disponibilidad no disponible (${capacity} de aforo)`
@@ -345,28 +345,28 @@ export default function Organizador() {
                                   </p>
                                 </div>
                                 <div className="flex flex-wrap gap-2 text-sm">
-                                  <button type="button" onClick={clickEvent => editTicket(clickEvent.currentTarget, event.id, ticket)} className="action-link" aria-label={`Editar tipo ${ticket.name}`}>Editar</button>
-                                  <button type="button" disabled={busy} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticket.id, name: ticket.name, kind: "ticket", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticket.name}`}>Eliminar</button>
+                                  <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id, ticketType)} className="action-link" aria-label={`Editar tipo ${ticketType.name}`}>Editar</button>
+                                  <button type="button" disabled={busy} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticketType.id, name: ticketType.name, kind: "ticketType", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticketType.name}`}>Eliminar</button>
                                 </div>
                               </li>
                             );
                           })}
                         </ul>
                       )}
-                      {ticketEvent === event.id && (
-                        <form onSubmit={saveTicket} className="reveal-panel mt-4 grid gap-4 rounded-control bg-canvas p-4 sm:grid-cols-2">
-                          <h5 className="col-span-full font-bold">{ticketId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5>
+                      {ticketTypeEventId === event.id && (
+                        <form onSubmit={saveTicketType} className="reveal-panel mt-4 grid gap-4 rounded-control bg-canvas p-4 sm:grid-cols-2">
+                          <h5 className="col-span-full font-bold">{ticketTypeId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5>
                           <label className="field-label">
                             Nombre
-                            <input ref={ticketNameInput} className="field" required value={ticketName} onChange={e => setTicketName(e.target.value)} />
+                            <input ref={ticketTypeNameInput} className="field" required value={ticketTypeName} onChange={e => setTicketTypeName(e.target.value)} />
                           </label>
                           <label className="field-label">
                             Aforo
-                            <input className="field" type="number" min="1" step="1" required value={ticketCapacity} onChange={e => setTicketCapacity(e.target.value)} />
+                            <input className="field" type="number" min="1" step="1" required value={ticketTypeCapacity} onChange={e => setTicketTypeCapacity(e.target.value)} />
                           </label>
                           <div className="col-span-full flex flex-wrap gap-2">
                             <button disabled={busy} className="button">Guardar tipo</button>
-                            <button type="button" onClick={closeTicketEditor} className="action-link">Cancelar</button>
+                            <button type="button" onClick={closeTicketTypeEditor} className="action-link">Cancelar</button>
                           </div>
                         </form>
                       )}
@@ -433,7 +433,7 @@ export default function Organizador() {
                 if (!confirmation) return;
                 dismissConfirmation();
                 if (confirmation.kind === "event") void deleteEvent(confirmation.id);
-                else void deleteTicket(confirmation.id);
+                else void deleteTicketType(confirmation.id);
               }}>Eliminar</button>
             </div>
           </Modal>

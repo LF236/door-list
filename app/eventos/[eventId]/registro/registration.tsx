@@ -6,13 +6,13 @@ import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../.
 import { isTicketAccessToken, ticketPath } from "../../../ticket-access";
 import { registerForEvent } from "./actions";
 
-type Ticket = { id: string; name: string; available: boolean; remaining?: number };
+type TicketType = { id: string; name: string; available: boolean; remaining?: number };
 type PublicEvent = {
   title: string;
   description: string;
   starts_at: string;
   venue: string;
-  ticket_types: Ticket[];
+  ticket_types: TicketType[];
 };
 type EventRead =
   | { status: "loading" }
@@ -40,7 +40,7 @@ function availabilityLabel(count: number) {
 
 export default function Registration({ eventId }: { eventId: string }) {
   const [read, setRead] = useState<EventRead>({ status: "loading" });
-  const [ticketId, setTicketId] = useState("");
+  const [ticketTypeId, setTicketTypeId] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
@@ -96,14 +96,14 @@ export default function Registration({ eventId }: { eventId: string }) {
       setMessage("Ingresa un correo electrónico válido.");
       return;
     }
-    if (!read.event.ticket_types.some(ticket => ticket.id === ticketId && ticket.available)) {
+    if (!read.event.ticket_types.some(ticketType => ticketType.id === ticketTypeId && ticketType.available)) {
       setMessage("Elige un tipo de entrada disponible.");
       return;
     }
 
     setPending(true);
     try {
-      const data = await registerForEvent(eventId, ticketId, name.trim(), email.trim());
+      const data = await registerForEvent(eventId, ticketTypeId, name.trim(), email.trim());
       switch (data.status) {
         case "confirmed":
           setConfirmedTicket({
@@ -116,7 +116,7 @@ export default function Registration({ eventId }: { eventId: string }) {
           setMessage("Este correo ya está registrado para el evento.");
           break;
         case "ticket_unavailable":
-          setTicketId("");
+          setTicketTypeId("");
           setMessage("La entrada que elegiste ya no está disponible. Puedes elegir otra si hay cupo.");
           await loadEvent();
           break;
@@ -175,9 +175,9 @@ export default function Registration({ eventId }: { eventId: string }) {
   }
 
   const event = read.event;
-  const hasTickets = event.ticket_types.some(ticket => ticket.available);
-  const totalRemaining = event.ticket_types.reduce<number | null>((total, ticket) => {
-    return total === null || ticket.remaining === undefined ? null : total + ticket.remaining;
+  const hasAvailableTicketTypes = event.ticket_types.some(ticketType => ticketType.available);
+  const totalRemaining = event.ticket_types.reduce<number | null>((total, ticketType) => {
+    return total === null || ticketType.remaining === undefined ? null : total + ticketType.remaining;
   }, 0);
 
   return (
@@ -215,19 +215,19 @@ export default function Registration({ eventId }: { eventId: string }) {
               <p className="mt-3 text-sm text-muted">Contacta al organizador para obtener tu entrada.</p>
             )}
           </div>
-        ) : hasTickets ? (
+        ) : hasAvailableTicketTypes ? (
           <form onSubmit={register} aria-busy={pending}>
             <h2 className="section-title">Regístrate</h2>
             {totalRemaining !== null && <p className="status-label status-positive mt-3 tabular-nums">{availabilityLabel(totalRemaining)}</p>}
             <fieldset disabled={pending} className="mt-5 grid min-w-0 gap-4">
               <label className="field-label">
                 Tipo de entrada
-                <select required className="field" value={ticketId} onChange={e => setTicketId(e.target.value)}>
+                <select required className="field" value={ticketTypeId} onChange={e => setTicketTypeId(e.target.value)}>
                   <option value="" disabled>Elige tu entrada</option>
-                  {event.ticket_types.map(ticket => (
-                    <option key={ticket.id} value={ticket.id} disabled={!ticket.available}>
-                      {ticket.name}
-                      {!ticket.available ? " · Agotada" : ticket.remaining !== undefined && ` · ${availabilityLabel(ticket.remaining)}`}
+                  {event.ticket_types.map(ticketType => (
+                    <option key={ticketType.id} value={ticketType.id} disabled={!ticketType.available}>
+                      {ticketType.name}
+                      {!ticketType.available ? " · Agotada" : ticketType.remaining !== undefined && ` · ${availabilityLabel(ticketType.remaining)}`}
                     </option>
                   ))}
                 </select>
