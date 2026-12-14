@@ -1,7 +1,33 @@
-## Aprobaciones del proyecto
+# Repository Guidelines
 
-- El propietario autoriza las ediciones de archivos dentro de este directorio sin pedir confirmación por cada edición.
-- Pedir confirmación antes de ejecutar cualquier comando que acceda a la base de datos del proyecto o instale dependencias.
+## Project Structure
+
+Door List is an event ticketing app built with Next.js App Router, React, TypeScript, and Tailwind CSS 4. Routes live in `app/`: the public event list in `app/page.tsx`, the organizer dashboard in `app/organizador/`, registration in `app/eventos/[eventId]/registro/`, and ticket links in `app/entradas/[token]/`. Shared components live in `app/ui/`. Global styles and motion live in `app/globals.css` and `app/motion.css`. See `design-system/door-list/MASTER.md` for UI conventions.
+
+## Development Commands
+
+Use Node.js 20.9 or newer and npm.
+
+- `npm ci` installs dependencies from the lockfile.
+- `npm run dev` starts the development server at `http://localhost:3000`.
+- `npm run typecheck` checks TypeScript without emitting JavaScript.
+- `npm run build` creates the production build. `npm start` serves it locally.
+
+## Coding Style
+
+Use two-space indentation, double quotes, and semicolons in TypeScript. Use PascalCase for React components, camelCase for functions and variables, and kebab-case for shared module filenames. Keep user-facing copy in Spanish. The project uses strict TypeScript and has no dedicated lint or format script.
+
+## Testing
+
+Run the type check and production build before opening a PR. The repository has no automated test runner or coverage threshold. Manually verify affected flows, including public registration, duplicate email or sold-out states, ticket and QR display, and organizer availability as applicable.
+
+## Configuration
+
+Follow `README.md` for Supabase and Resend settings. Keep secrets in untracked `.env.local` and server code. Apply SQL files in `supabase/migrations/` in timestamp order.
+
+## Commits and Pull Requests
+
+Follow recent history with short, imperative subjects using prefixes such as `feat:`, `fix:`, or `chore:`. Describe the behavior change and verification in the PR, link relevant issues, and include screenshots for visible UI changes.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
