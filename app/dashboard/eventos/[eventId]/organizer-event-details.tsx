@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { EventStage } from "../../../../components/event-stage";
 import type { OrganizerEvent, RegistrationCounts } from "../../../../lib/events";
 import { formatNumber } from "../../../../lib/format";
 import type { Registration } from "../../../../lib/registration";
 import {
   organizerRegistrationsPageSize, readOrganizerEvent, readOrganizerRegistrations, readRegistrationCounts,
 } from "../../../../lib/supabase/browser";
-import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
+import { Arrow, EventFacts, LoadingStatus, StatePanel } from "../../../ui/event-presentation";
 import { useOrganizerSession } from "../../organizer-session";
 
-const detailLayout = "grid items-start gap-6 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.65fr)] xl:gap-8";
+const detailLayout = "grid items-start gap-6 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.65fr)]";
+const stageLayout = "grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10";
 
 export default function OrganizerEventDetails({ eventId }: { eventId: string | null }) {
   const { client, session } = useOrganizerSession();
@@ -60,76 +62,75 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
       {eventId === null || event === null ? (
         <StatePanel heading="h1" title="Evento no disponible" />
       ) : eventError ? (
-        <StatePanel heading="h1" title="No pudimos cargar el evento">
+        <StatePanel heading="h1" title="No pudimos cargar el evento" alert>
           <button type="button" className="button button-secondary" onClick={retry}>Reintentar</button>
         </StatePanel>
       ) : event === undefined ? (
         <EventDetailsSkeleton />
       ) : (
-        <div className="grid gap-8 view-enter">
-          <header className="event-stage">
-            <PortalArt />
-            <div className="stage-content grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
-              <div className="grid justify-items-start gap-5">
-                <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
-                  {event.status === "publicado" ? "Publicado" : "Borrador"}
-                </span>
-                <h1 className="page-title max-w-[24ch]">{event.title}</h1>
-                <EventFacts startsAt={event.startsAt} venue={event.venue} />
-              </div>
-              <dl className="grid content-end gap-2 border-t border-stage-muted/30 pt-4 md:min-w-44 md:border-t-0 md:border-l md:pt-0 md:pl-6">
-                <dt className="text-sm font-medium text-stage-muted">Registros confirmados</dt>
-                <dd aria-live="polite" className="font-semibold tabular-nums text-admit">
-                  {counts === undefined ? (
-                    <span className="text-sm">Cargando…</span>
-                  ) : counts === null ? (
-                    <span className="text-sm">No disponible</span>
-                  ) : (
-                    <span className="text-4xl leading-none tracking-tight sm:text-5xl">{formatNumber(counts.total)}</span>
-                  )}
-                </dd>
-              </dl>
-            </div>
-          </header>
+        <div className="grid gap-6 view-enter">
+          <EventStage contentClassName={stageLayout}>
+          <div className="grid justify-items-start gap-5">
+            <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
+              {event.status === "publicado" ? "Publicado" : "Borrador"}
+            </span>
+            <h1 className="stage-title max-w-[24ch]">{event.title}</h1>
+            <EventFacts startsAt={event.startsAt} venue={event.venue} />
+          </div>
+          <dl className="grid content-end gap-2 border-t border-stage-muted/30 pt-4 md:min-w-44 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+            <dt className="text-sm font-medium text-stage-muted">Registros confirmados</dt>
+            <dd aria-live="polite" className="font-semibold tabular-nums text-admit">
+              {counts === undefined ? (
+                <span className="text-sm">Cargando…</span>
+              ) : counts === null ? (
+                <span className="text-sm">No disponible</span>
+              ) : (
+                <span className="text-4xl leading-none tracking-tight sm:text-5xl">{formatNumber(counts.total)}</span>
+              )}
+            </dd>
+          </dl>
+        </EventStage>
 
           <div className={detailLayout}>
-            <section className="sheet p-5 sm:p-6" aria-labelledby="ticket-types">
-              <h2 id="ticket-types" className="section-title">Tipos de entrada</h2>
-              {event.ticketTypes.length === 0 ? (
-                <p className="mt-4 text-sm text-muted">Este evento aún no tiene tipos de entrada.</p>
-              ) : (
-                <ul className="mt-2 divide-y divide-line">
-                  {[...event.ticketTypes].sort((a, b) => a.name.localeCompare(b.name, "es-MX")).map(ticketType => {
-                    const registered = counts?.byTicketType[ticketType.id];
-                    const capacity = ticketType.maxCapacity;
-                    return (
-                      <li key={ticketType.id} className="grid gap-2 py-4 last:pb-0">
-                        <h3 className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</h3>
-                        {registered === undefined ? (
-                          <p className="text-sm text-muted">
-                            {counts === undefined ? "Cargando registros…" : "Registros no disponibles"} · Aforo {formatNumber(capacity)}
-                          </p>
-                        ) : (
-                          <>
-                            <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stub">
-                              <div
-                                className={`h-full rounded-full ${registered >= capacity ? "bg-stage" : "bg-action"}`}
-                                style={{ width: `${Math.min(registered / capacity, 1) * 100}%` }}
-                              />
-                            </div>
-                            <p className="text-sm text-muted tabular-nums">
-                              <strong className="font-semibold text-ink">{formatNumber(registered)} de {formatNumber(capacity)}</strong> registros
+            <section className="sheet" aria-labelledby="ticket-types">
+              <div className="panel-heading"><h2 id="ticket-types" className="section-title">Tipos de entrada</h2></div>
+              <div className="panel-body">
+                {event.ticketTypes.length === 0 ? (
+                  <p className="text-sm text-muted">Este evento aún no tiene tipos de entrada.</p>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {[...event.ticketTypes].sort((a, b) => a.name.localeCompare(b.name, "es-MX")).map(ticketType => {
+                      const registered = counts?.byTicketType[ticketType.id];
+                      const capacity = ticketType.maxCapacity;
+                      return (
+                        <li key={ticketType.id} className="grid gap-2 py-4 first:pt-0 last:pb-0">
+                          <h3 className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</h3>
+                          {registered === undefined ? (
+                            <p className="text-sm text-muted">
+                              {counts === undefined ? "Cargando registros…" : "Registros no disponibles"} · Aforo {formatNumber(capacity)}
                             </p>
-                          </>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {counts === null && event.ticketTypes.length > 0 && (
-                <button type="button" className="action-link mt-3 -ml-2" onClick={retry}>Reintentar conteos</button>
-              )}
+                          ) : (
+                            <>
+                              <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stub">
+                                <div
+                                  className={`h-full rounded-full ${registered >= capacity ? "bg-stage" : "bg-action"}`}
+                                  style={{ width: `${Math.min(registered / capacity, 1) * 100}%` }}
+                                />
+                              </div>
+                              <p className="text-sm text-muted tabular-nums">
+                                <strong className="font-semibold text-ink">{formatNumber(registered)} de {formatNumber(capacity)}</strong> registros
+                              </p>
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {counts === null && event.ticketTypes.length > 0 && (
+                  <button type="button" className="action-link mt-3 -ml-2" onClick={retry}>Reintentar conteos</button>
+                )}
+              </div>
             </section>
 
             <AttendeeList event={event} />
@@ -174,11 +175,11 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
 
   return (
     <section className="sheet overflow-hidden" aria-labelledby="registered-attendees">
-      <div className="border-b border-line p-5 sm:p-6">
+      <div className="panel-heading">
         <h2 id="registered-attendees" className="section-title">Asistentes registrados</h2>
       </div>
       {error ? (
-        <div className="grid justify-items-start gap-3 p-5 sm:p-6">
+        <div className="panel-body grid justify-items-start gap-3">
           <p role="alert" className="text-muted">No pudimos cargar la lista de asistentes.</p>
           <button type="button" className="button button-secondary" onClick={() => {
             setError(false);
@@ -188,7 +189,7 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
       ) : registrations === null ? (
         <AttendeeRowsSkeleton />
       ) : registrations.length === 0 ? (
-        <p className="p-5 text-sm text-muted sm:p-6">Aún no hay asistentes registrados.</p>
+        <p className="panel-body text-sm text-muted">Aún no hay asistentes registrados.</p>
       ) : (
         <table aria-labelledby="registered-attendees" className="w-full table-fixed text-left text-sm">
           <thead className="border-b border-line bg-canvas/65 text-muted">
@@ -230,10 +231,8 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
 function EventDetailsSkeleton() {
   return (
     <LoadingStatus label="Cargando evento…">
-      <div className="grid gap-8">
-        <div className="event-stage">
-          <PortalArt />
-          <div className="stage-content grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+      <div className="grid gap-6">
+        <EventStage contentClassName={stageLayout}>
             <div className="grid gap-5">
               <span className="skeleton-block h-6 w-24" />
               <span className="skeleton-block h-10 w-4/5 sm:h-14 sm:max-w-lg" />
@@ -243,16 +242,17 @@ function EventDetailsSkeleton() {
               <span className="skeleton-block h-5 w-40" />
               <span className="skeleton-block h-10 w-16" />
             </div>
-          </div>
-        </div>
+        </EventStage>
         <div className={detailLayout}>
-          <div className="sheet grid gap-4 p-5 sm:p-6">
-            <span className="skeleton-block h-6 w-36" />
-            <span className="skeleton-block h-5 w-28" />
-            <span className="skeleton-block h-2 w-full" />
+          <div className="sheet">
+            <div className="panel-heading"><span className="skeleton-block h-6 w-36" /></div>
+            <div className="panel-body grid gap-4">
+              <span className="skeleton-block h-5 w-28" />
+              <span className="skeleton-block h-2 w-full" />
+            </div>
           </div>
-          <div className="sheet hidden lg:block">
-            <div className="border-b border-line p-6">
+          <div className="sheet">
+            <div className="panel-heading">
               <span className="skeleton-block h-6 w-48" />
             </div>
             <AttendeeRowsPlaceholder />

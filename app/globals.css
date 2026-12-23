@@ -77,6 +77,8 @@
   .section-title { @apply text-xl leading-tight font-semibold tracking-[-0.035em] sm:text-2xl; }
   .page-heading { @apply mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:mb-8; }
   .sheet { @apply min-w-0 rounded-sheet border border-line bg-paper; }
+  .panel-heading { @apply border-b border-line p-5 sm:p-6; }
+  .panel-body { @apply p-5 sm:p-6; }
   .event-facts { @apply grid gap-x-6 gap-y-4 sm:grid-cols-2; }
   .event-facts dt { @apply text-sm text-muted; }
   .event-facts dd { @apply mt-1 font-semibold [overflow-wrap:anywhere]; }
@@ -127,8 +129,7 @@
 
   .stage-lead .stage-content { @apply md:max-w-[70%] md:min-h-[24rem]; }
   .stage-lead .portal-frame { opacity: 0.65; }
-  .registration-grid { @apply grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.64fr)] lg:gap-6; }
-  .form-panel { @apply min-w-0 rounded-sheet border border-line bg-paper p-5 sm:p-8; }
+  .registration-grid { @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.64fr)]; }
 
   .event-index { @apply divide-y divide-line border-y border-line; }
   .event-row { @apply grid min-w-0 items-center gap-4 py-5 sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:gap-6; }
@@ -221,7 +222,9 @@
   .workspace-ledger { @apply min-w-0 divide-y divide-line rounded-sheet border border-line bg-paper; }
   .ledger-heading { @apply flex flex-wrap items-baseline gap-2 border-b border-line pb-3; }
   .organizer-event-grid { @apply mt-5 grid items-start gap-6 sm:mt-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-8; }
-  .organizer-event-card { @apply p-5 xl:p-6; }
+  .organizer-event-stage { @apply rounded-none rounded-t-[calc(var(--radius-sheet)-1px)] shadow-none; }
+  .organizer-event-stage .stage-content { @apply grid justify-items-start gap-4 p-5 sm:p-6; }
+  .organizer-event-stage .event-facts { @apply grid-cols-1 gap-3 text-sm; }
   .organizer-event-metrics {
     @apply mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-x-3 gap-y-4 border-y border-line py-4 tabular-nums [overflow-wrap:anywhere];
   }

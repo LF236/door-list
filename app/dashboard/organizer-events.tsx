@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { Arrow, StatePanel } from "../ui/event-presentation";
+import { EventStage } from "../../components/event-stage";
+import { Arrow, EventFacts, StatePanel } from "../ui/event-presentation";
 import { useOrganizerSession } from "./organizer-session";
 import { OrganizerEventsSkeleton } from "./organizer-events-skeleton";
 import { Modal } from "../ui/modal";
 import { registrationPath } from "../../lib/event-registration";
-import { eventTimeZoneLabel, formatEventDate, formatLocalDateInput, formatNumber, isRegistrationDay } from "../../lib/format";
+import { formatLocalDateInput, formatNumber, isRegistrationDay } from "../../lib/format";
 import type { OrganizerEvent, OrganizerTicketType, RegistrationCounts } from "../../lib/events";
 import {
   persistEvent, persistTicketType, readOrganizerEvents, readRegistrationCounts,
@@ -41,6 +42,7 @@ export default function OrganizerEvents() {
   const [eventEditorOwner, setEventEditorOwner] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [eventList, setEventList] = useState<{ ownerId: string; events: ListedEvent[] } | null>(null);
+  const [eventsError, setEventsError] = useState(false);
   const [eventsVersion, setEventsVersion] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<EventForm>(emptyEvent);
@@ -76,9 +78,10 @@ export default function OrganizerEvents() {
           ownerId,
           events: ownedEvents.map(event => ({ ...event, registrationCounts: counts[event.id] ?? null })),
         });
+        setEventsError(false);
       } catch {
         if (signal.aborted) return;
-        setMessage({ text: "No pudimos cargar tus eventos. Vuelve a abrir el panel para reintentar.", tone: "error" });
+        setEventsError(true);
         setEventList(previous => previous?.ownerId === ownerId ? {
           ownerId,
           events: previous.events.map(event => ({ ...event, registrationCounts: null })),
@@ -271,13 +274,22 @@ export default function OrganizerEvents() {
       {message && !eventEditorOpen && <div className="mb-5"><OrganizerFeedback message={message} /></div>}
       <section className="min-w-0" aria-labelledby="created-events">
         <div className="ledger-heading">
-          <h2 id="created-events" className="font-semibold">Eventos creados</h2>
-          {eventList?.ownerId === userId && <span className="text-sm text-muted tabular-nums">{events.length}</span>}
+          <h2 id="created-events" className="section-title">Eventos creados</h2>
+          {eventList?.ownerId === userId && <span className="text-sm text-muted tabular-nums">{formatNumber(events.length)}</span>}
         </div>
-        {events.length === 0 && (
+        {eventsError && (
+          <div className="sheet panel-body mt-6 grid justify-items-start gap-3">
+            <p role="alert" className="text-muted">No pudimos cargar tus eventos.</p>
+            <button type="button" className="button button-secondary" onClick={() => {
+              setEventsError(false);
+              setEventsVersion(version => version + 1);
+            }}>Reintentar</button>
+          </div>
+        )}
+        {events.length === 0 && !eventsError && (
           eventList?.ownerId === userId
             ? <StatePanel title="Aún no tienes eventos" description="Crea un evento para configurar sus tipos de entrada." />
-            : !message && <OrganizerEventsSkeleton />
+            : <OrganizerEventsSkeleton />
         )}
         <div className="organizer-event-grid stagger empty:hidden">
           {events.map(event => {
@@ -285,119 +297,116 @@ export default function OrganizerEvents() {
             const available = totalRemainingTickets(event);
 
             return (
-              <article key={event.id} className="sheet organizer-event-card">
-                <div className="grid gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <h3 className="section-title [overflow-wrap:anywhere]">{event.title}</h3>
-                      <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
-                        {event.status === "publicado" ? "Publicado" : "Borrador"}
-                      </span>
+              <article key={event.id} className="sheet">
+                <EventStage className="organizer-event-stage">
+                  <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
+                    {event.status === "publicado" ? "Publicado" : "Borrador"}
+                  </span>
+                  <h3 className="section-title [overflow-wrap:anywhere]">{event.title}</h3>
+                  <EventFacts startsAt={event.startsAt} venue={event.venue} />
+                </EventStage>
+                <div className="panel-body">
+                  <div className="grid gap-4">
+                    {event.description && <p className="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{event.description}</p>}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/dashboard/eventos/${event.id}`} className="button"
+                        aria-label={`Ver registros de ${event.title}`}>
+                        Ver registros <Arrow />
+                      </Link>
+                      <details className="event-tools ms-auto" name="event-actions" onKeyDown={keyboardEvent => {
+                        if (keyboardEvent.key !== "Escape" || !keyboardEvent.currentTarget.open) return;
+                        keyboardEvent.currentTarget.open = false;
+                        keyboardEvent.currentTarget.querySelector("summary")?.focus();
+                      }}>
+                        <summary className="button button-secondary">
+                          Acciones <span className="action-chevron" aria-hidden="true" />
+                        </summary>
+                        <div className="event-tools-panel">
+                          <button type="button" className="action-link justify-start" aria-label={`Editar evento ${event.title}`}
+                            onClick={clickEvent => { closeEventMenu(clickEvent); openEventEditor(event); }}>Editar</button>
+                          <button type="button" disabled={busy} className="action-link danger-action justify-start" aria-label={`Eliminar evento ${event.title}`}
+                            onClick={clickEvent => {
+                              closeEventMenu(clickEvent);
+                              setConfirmation({ ownerId: session.user.id, id: event.id, name: event.title, kind: "event", open: true });
+                            }}>Eliminar</button>
+                        </div>
+                      </details>
                     </div>
-                    <p className="mt-2 text-sm text-muted">
-                      <time dateTime={event.startsAt}>{formatEventDate(event.startsAt)}</time> ({eventTimeZoneLabel})
-                    </p>
-                    <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">{event.venue}</p>
-                    {event.description && <p className="mt-3 max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{event.description}</p>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link href={`/dashboard/eventos/${event.id}`} className="button button-secondary"
-                      aria-label={`Ver registros de ${event.title}`}>
-                      Ver registros <Arrow />
-                    </Link>
-                    <details className="event-tools ms-auto" name="event-actions" onKeyDown={keyboardEvent => {
-                      if (keyboardEvent.key !== "Escape" || !keyboardEvent.currentTarget.open) return;
-                      keyboardEvent.currentTarget.open = false;
-                      keyboardEvent.currentTarget.querySelector("summary")?.focus();
-                    }}>
-                      <summary className="button button-secondary">
-                        Acciones <span className="action-chevron" aria-hidden="true" />
-                      </summary>
-                      <div className="event-tools-panel">
-                        <button type="button" className="action-link justify-start" aria-label={`Editar evento ${event.title}`}
-                          onClick={clickEvent => { closeEventMenu(clickEvent); openEventEditor(event); }}>Editar</button>
-                        <button type="button" disabled={busy} className="action-link danger-action justify-start" aria-label={`Eliminar evento ${event.title}`}
-                          onClick={clickEvent => {
-                            closeEventMenu(clickEvent);
-                            setConfirmation({ ownerId: session.user.id, id: event.id, name: event.title, kind: "event", open: true });
-                          }}>Eliminar</button>
-                      </div>
-                    </details>
-                  </div>
-                </div>
 
-                <dl className="organizer-event-metrics">
-                  <div>
-                    <dt className="text-sm text-muted">Registros confirmados</dt>
-                    <dd className="mt-1 font-semibold"><span key={confirmed} className="feedback-enter inline-block text-xl">{confirmed === null ? "No disponible" : formatNumber(confirmed)}</span></dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted">Entradas disponibles</dt>
-                    <dd className="mt-1 font-semibold"><span key={available} className="feedback-enter inline-block text-xl">{available === null ? "No disponible" : formatNumber(available)}</span></dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted">Aforo asignado</dt>
-                    <dd className="mt-1 text-xl font-semibold">{event.ticketTypes.reduce((sum, ticketType) => sum + ticketType.maxCapacity, 0)}
-                      <span className="text-sm font-normal text-muted">{event.maxCapacity === null ? " sin límite total" : ` / ${event.maxCapacity}`}</span>
-                    </dd>
-                  </div>
-                </dl>
-                {event.status === "publicado" && isRegistrationDay(event.startsAt) && (
-                  <div className="mt-2 flex flex-wrap gap-2 text-sm">
-                    <a href={registrationPath(event.id)} className="action-link">Abrir registro público</a>
-                    <button type="button" onClick={() => void copyRegistrationLink(event.id)} className="action-link">Copiar enlace</button>
-                  </div>
-                )}
-
-                <div className="mt-5 border-t border-line pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3">
-                    <h4 className="font-bold">Tipos de entrada</h4>
-                    <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
-                  </div>
-                  {event.ticketTypes.length === 0 ? (
-                    <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p>
-                  ) : (
-                    <ul className="mt-3 divide-y divide-line border-y border-line">
-                      {event.ticketTypes.map(ticketType => {
-                        const remaining = remainingTickets(ticketType, event.registrationCounts);
-                        const capacity = formatNumber(ticketType.maxCapacity);
-
-                        return (
-                          <li key={ticketType.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-                            <div className="min-w-0">
-                              <p className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</p>
-                              <p className="text-sm text-muted tabular-nums">
-                                {remaining === null
-                                  ? `Disponibilidad no disponible (${capacity} de aforo)`
-                                  : `${formatNumber(remaining)} de ${capacity} disponibles`}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-2 text-sm">
-                              <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id, ticketType)} className="action-link" aria-label={`Editar tipo ${ticketType.name}`}>Editar</button>
-                              <button type="button" disabled={busy} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticketType.id, name: ticketType.name, kind: "ticketType", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticketType.name}`}>Eliminar</button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                  <dl className="organizer-event-metrics">
+                    <div>
+                      <dt className="text-sm text-muted">Registros confirmados</dt>
+                      <dd className="mt-1 font-semibold"><span key={confirmed} className="feedback-enter inline-block text-xl">{confirmed === null ? "No disponible" : formatNumber(confirmed)}</span></dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-muted">Entradas disponibles</dt>
+                      <dd className="mt-1 font-semibold"><span key={available} className="feedback-enter inline-block text-xl">{available === null ? "No disponible" : formatNumber(available)}</span></dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-muted">Aforo asignado</dt>
+                      <dd className="mt-1 text-xl font-semibold">{formatNumber(event.ticketTypes.reduce((sum, ticketType) => sum + ticketType.maxCapacity, 0))}
+                        <span className="text-sm font-normal text-muted">{event.maxCapacity === null ? " sin límite total" : ` / ${formatNumber(event.maxCapacity)}`}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  {event.status === "publicado" && isRegistrationDay(event.startsAt) && (
+                    <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                      <a href={registrationPath(event.id)} className="action-link">Abrir registro público</a>
+                      <button type="button" onClick={() => void copyRegistrationLink(event.id)} className="action-link">Copiar enlace</button>
+                    </div>
                   )}
-                  {ticketTypeEventId === event.id && (
-                    <form onSubmit={saveTicketType} className="reveal-panel mt-4 grid gap-4 rounded-control bg-canvas p-4 sm:grid-cols-2">
-                      <h5 className="col-span-full font-bold">{ticketTypeId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5>
-                      <label className="field-label">
-                        Nombre
-                        <input ref={ticketTypeNameInput} className="field" required value={ticketTypeName} onChange={e => setTicketTypeName(e.target.value)} />
-                      </label>
-                      <label className="field-label">
-                        Aforo
-                        <input className="field" type="number" min="1" step="1" required value={ticketTypeCapacity} onChange={e => setTicketTypeCapacity(e.target.value)} />
-                      </label>
-                      <div className="col-span-full flex flex-wrap gap-2">
-                        <button disabled={busy} className="button">Guardar tipo</button>
-                        <button type="button" onClick={closeTicketTypeEditor} className="action-link">Cancelar</button>
-                      </div>
-                    </form>
-                  )}
+
+                  <div className="mt-5 border-t border-line pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <h4 className="font-bold">Tipos de entrada</h4>
+                      <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
+                    </div>
+                    {event.ticketTypes.length === 0 ? (
+                      <p className="mt-3 text-sm text-muted">Sin tipos de entrada.</p>
+                    ) : (
+                      <ul className="mt-3 divide-y divide-line border-y border-line">
+                        {event.ticketTypes.map(ticketType => {
+                          const remaining = remainingTickets(ticketType, event.registrationCounts);
+                          const capacity = formatNumber(ticketType.maxCapacity);
+
+                          return (
+                            <li key={ticketType.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                              <div className="min-w-0">
+                                <p className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</p>
+                                <p className="text-sm text-muted tabular-nums">
+                                  {remaining === null
+                                    ? `Disponibilidad no disponible (${capacity} de aforo)`
+                                    : `${formatNumber(remaining)} de ${capacity} disponibles`}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap gap-2 text-sm">
+                                <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id, ticketType)} className="action-link" aria-label={`Editar tipo ${ticketType.name}`}>Editar</button>
+                                <button type="button" disabled={busy} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticketType.id, name: ticketType.name, kind: "ticketType", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticketType.name}`}>Eliminar</button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {ticketTypeEventId === event.id && (
+                      <form onSubmit={saveTicketType} className="reveal-panel mt-4 grid gap-4 rounded-control bg-canvas p-4 sm:grid-cols-2">
+                        <h5 className="col-span-full font-bold">{ticketTypeId ? "Editar tipo de entrada" : "Nuevo tipo de entrada"}</h5>
+                        <label className="field-label">
+                          Nombre
+                          <input ref={ticketTypeNameInput} className="field" required value={ticketTypeName} onChange={e => setTicketTypeName(e.target.value)} />
+                        </label>
+                        <label className="field-label">
+                          Aforo
+                          <input className="field" type="number" min="1" step="1" required value={ticketTypeCapacity} onChange={e => setTicketTypeCapacity(e.target.value)} />
+                        </label>
+                        <div className="col-span-full flex flex-wrap gap-2">
+                          <button disabled={busy} className="button">Guardar tipo</button>
+                          <button type="button" onClick={closeTicketTypeEditor} className="action-link">Cancelar</button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 </div>
               </article>
             );

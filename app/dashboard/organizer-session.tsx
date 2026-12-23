@@ -3,9 +3,10 @@
 import type { Session } from "@supabase/supabase-js";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { EventStage } from "../../components/event-stage";
 import { createOrganizerClient } from "../../lib/supabase/browser";
 import { AppFrame } from "../ui/app-frame";
-import { Arrow, LoadingStatus, PortalArt, StatePanel } from "../ui/event-presentation";
+import { Arrow, LoadingStatus, StatePanel } from "../ui/event-presentation";
 import { OrganizerEventsSkeleton } from "./organizer-events-skeleton";
 
 const client = createOrganizerClient();
@@ -87,25 +88,24 @@ export function OrganizerSession({ children }: { children: ReactNode }) {
         </OrganizerContext.Provider>
       ) : (
         <div className="registration-grid">
-          <div className="event-stage view-enter">
-            <PortalArt />
-            <div className="stage-content flex min-h-[15rem] items-end sm:min-h-[20rem]">
-              <h1 className="stage-title">Panel del organizador</h1>
-            </div>
-          </div>
-          <form onSubmit={signIn} aria-busy={busy} className="form-panel grid gap-4">
-            <h2 className="section-title mb-2">Inicia sesión</h2>
-            <label className="field-label">
-              Correo electrónico
-              <input name="email" className="field" type="email" required autoComplete="email" />
-            </label>
-            <label className="field-label">
-              Contraseña
-              <input name="password" className="field" type="password" required autoComplete="current-password" />
-            </label>
-            {feedback}
-            <button disabled={busy} className="button mt-2">{busy ? "Iniciando sesión…" : "Entrar"} <Arrow /></button>
-          </form>
+          <EventStage className="view-enter">
+            <h1 className="stage-title">Panel del organizador</h1>
+          </EventStage>
+          <section className="sheet" aria-labelledby="organizer-sign-in">
+            <div className="panel-heading"><h2 id="organizer-sign-in" className="section-title">Inicia sesión</h2></div>
+            <form onSubmit={signIn} aria-busy={busy} className="panel-body grid gap-4">
+              <label className="field-label">
+                Correo electrónico
+                <input name="email" className="field" type="email" required autoComplete="email" />
+              </label>
+              <label className="field-label">
+                Contraseña
+                <input name="password" className="field" type="password" required autoComplete="current-password" />
+              </label>
+              {feedback}
+              <button disabled={busy} className="button">{busy ? "Iniciando sesión…" : "Entrar"} <Arrow /></button>
+            </form>
+          </section>
         </div>
       )}
     </AppFrame>

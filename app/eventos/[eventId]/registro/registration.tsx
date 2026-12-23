@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
+import { EventStage } from "../../../../components/event-stage";
+import { Arrow, EventFacts, LoadingStatus, StatePanel } from "../../../ui/event-presentation";
 import { isTicketAccessToken, ticketPath } from "../../../../lib/ticket-access";
 import type { PublicRegistrationEvent } from "../../../../lib/events";
 import { formatNumber } from "../../../../lib/format";
@@ -139,16 +140,27 @@ export default function Registration({ eventId }: { eventId: string }) {
     return (
       <LoadingStatus label="Cargando disponibilidad…">
         <div className="registration-grid">
-          <div className="event-stage"><PortalArt /><div className="stage-content">
+          <EventStage contentClassName="grid gap-6">
             <span className="skeleton-block h-12 w-4/5" />
-            <span className="skeleton-block mt-6 h-6 w-3/5" />
-            <span className="skeleton-block mt-6 h-5 w-full" />
-          </div></div>
-          <div className="form-panel grid gap-4">
-            <span className="skeleton-block h-7 w-32" />
-            <span className="skeleton-block h-11" />
-            <span className="skeleton-block h-11" />
-            <span className="skeleton-block h-11" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[0, 1].map(fact => <div key={fact} className="grid gap-1">
+                <span className="skeleton-block h-5 w-32" />
+                <span className="skeleton-block h-6 w-4/5" />
+              </div>)}
+            </div>
+          </EventStage>
+          <div className="sheet">
+            <div className="panel-heading grid gap-3">
+              <span className="skeleton-block h-7 w-32" />
+              <span className="skeleton-block h-7 w-44" />
+            </div>
+            <div className="panel-body grid gap-4">
+              {[0, 1, 2].map(field => <div key={field} className="grid gap-1.5">
+                <span className="skeleton-block h-5 w-28" />
+                <span className="skeleton-block h-11" />
+              </div>)}
+              <span className="skeleton-block h-11" />
+            </div>
           </div>
         </div>
       </LoadingStatus>
@@ -161,8 +173,8 @@ export default function Registration({ eventId }: { eventId: string }) {
 
   if (read.status === "error") {
     return (
-      <StatePanel heading="h1" title="No pudimos cargar la disponibilidad">
-        <button type="button" className="button" onClick={() => void loadEvent()}>Reintentar</button>
+      <StatePanel heading="h1" title="No pudimos cargar la disponibilidad" alert>
+        <button type="button" className="button button-secondary" onClick={() => void loadEvent()}>Reintentar</button>
       </StatePanel>
     );
   }
@@ -175,22 +187,19 @@ export default function Registration({ eventId }: { eventId: string }) {
 
   return (
     <article className="registration-grid">
-      <div className="event-stage view-enter">
-        <PortalArt />
-        <div className="stage-content">
-          <h1 className="stage-title">{event.title}</h1>
-          <div className="mt-6"><EventFacts startsAt={event.startsAt} venue={event.venue} /></div>
-          {event.description && (
-            <p className="stage-meta mt-5 max-w-prose whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{event.description}</p>
-          )}
-        </div>
-      </div>
+      <EventStage className="view-enter" contentClassName="grid gap-6">
+        <h1 className="stage-title">{event.title}</h1>
+        <EventFacts startsAt={event.startsAt} venue={event.venue} />
+        {event.description && (
+          <p className="stage-meta max-w-prose whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{event.description}</p>
+        )}
+      </EventStage>
 
-      <div className="form-panel">
+      <section className="sheet" aria-labelledby="registration-title">
         {confirmedTicket !== null ? (
-          <div className="feedback-enter">
+          <div className="panel-body feedback-enter">
             <div role="status" className="feedback feedback-success">
-              <h2 ref={confirmationHeading} tabIndex={-1} className="section-title">Registro confirmado</h2>
+              <h2 id="registration-title" ref={confirmationHeading} tabIndex={-1} className="section-title">Registro confirmado</h2>
               <p className="mt-3 [overflow-wrap:anywhere]">Tu entrada es <strong>{confirmedTicket.name}</strong>.</p>
             </div>
             {confirmedTicket.token ? (
@@ -210,43 +219,50 @@ export default function Registration({ eventId }: { eventId: string }) {
           </div>
         ) : hasAvailableTicketTypes ? (
           <form onSubmit={register} aria-busy={pending}>
-            <h2 className="section-title">Regístrate</h2>
-            {totalRemaining !== null && <p className="status-label status-positive mt-3 tabular-nums">{availabilityLabel(totalRemaining)}</p>}
-            <fieldset disabled={pending} className="mt-5 grid min-w-0 gap-4">
-              <label className="field-label">
-                Tipo de entrada
-                <select required className="field" value={ticketTypeId} onChange={e => setTicketTypeId(e.target.value)}>
-                  <option value="" disabled>Elige tu entrada</option>
-                  {event.ticketTypes.map(ticketType => (
-                    <option key={ticketType.id} value={ticketType.id} disabled={!ticketType.available}>
-                      {ticketType.name}
-                      {!ticketType.available ? " · Agotada" : ticketType.remaining !== undefined && ` · ${availabilityLabel(ticketType.remaining)}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Nombre
-                <input required autoComplete="name" maxLength={120} className="field" value={name} onChange={e => setName(e.target.value)} />
-              </label>
-              <label className="field-label">
-                Correo electrónico
-                <input required type="email" autoComplete="email" maxLength={254} className="field" value={email} onChange={e => setEmail(e.target.value)} />
-              </label>
-              <button className="button" type="submit">{pending ? "Registrando…" : "Registrarme"}</button>
-            </fieldset>
-            {pending && <p role="status" className="sr-only">Registrando…</p>}
-            {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
+            <div className="panel-heading">
+              <h2 id="registration-title" className="section-title">Regístrate</h2>
+              {totalRemaining !== null && <p className="status-label status-positive mt-3 tabular-nums">{availabilityLabel(totalRemaining)}</p>}
+            </div>
+            <div className="panel-body">
+              <fieldset disabled={pending} className="grid min-w-0 gap-4">
+                <label className="field-label">
+                  Tipo de entrada
+                  <select required className="field" value={ticketTypeId} onChange={e => setTicketTypeId(e.target.value)}>
+                    <option value="" disabled>Elige tu entrada</option>
+                    {event.ticketTypes.map(ticketType => (
+                      <option key={ticketType.id} value={ticketType.id} disabled={!ticketType.available}>
+                        {ticketType.name}
+                        {!ticketType.available ? " · Agotada" : ticketType.remaining !== undefined && ` · ${availabilityLabel(ticketType.remaining)}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  Nombre
+                  <input required autoComplete="name" maxLength={120} className="field" value={name} onChange={e => setName(e.target.value)} />
+                </label>
+                <label className="field-label">
+                  Correo electrónico
+                  <input required type="email" autoComplete="email" maxLength={254} className="field" value={email} onChange={e => setEmail(e.target.value)} />
+                </label>
+                <button className="button" type="submit">{pending ? "Registrando…" : "Registrarme"} <Arrow /></button>
+              </fieldset>
+              {pending && <p role="status" className="sr-only">Registrando…</p>}
+              {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
+            </div>
           </form>
         ) : (
           <>
-            <h2 role="status" className="text-xl font-bold">
-              {totalRemaining === null ? "Ya no quedan entradas disponibles" : availabilityLabel(totalRemaining)}
-            </h2>
-            {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
+            <div className="panel-heading"><h2 id="registration-title" className="section-title">Registro</h2></div>
+            <div className="panel-body">
+              <p role="status" className="status-label status-negative tabular-nums">
+                {totalRemaining === null ? "Ya no quedan entradas disponibles" : availabilityLabel(totalRemaining)}
+              </p>
+              {message && <p role="alert" className="feedback feedback-error feedback-enter mt-4 text-sm">{message}</p>}
+            </div>
           </>
         )}
-      </div>
+      </section>
     </article>
   );
 }

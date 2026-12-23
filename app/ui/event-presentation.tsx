@@ -35,16 +35,17 @@ export function EventFacts({ startsAt, venue }: { startsAt: string; venue: strin
   );
 }
 
-export function StatePanel({ title, description, children, heading: Heading = "h2" }: {
+export function StatePanel({ title, description, children, heading: Heading = "h2", alert = false }: {
   title: string;
   description?: string;
   children?: ReactNode;
   heading?: "h1" | "h2";
+  alert?: boolean;
 }) {
   return (
     <section className="state-panel feedback-enter">
       <span aria-hidden="true" className="state-mark"><span className="wordmark-mark" /></span>
-      <Heading className="section-title">{title}</Heading>
+      <Heading className="section-title">{alert ? <span role="alert">{title}</span> : title}</Heading>
       {description && <p className="max-w-prose text-muted">{description}</p>}
       {children}
     </section>
