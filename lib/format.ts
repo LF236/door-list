@@ -44,3 +44,12 @@ export function formatNumber(value: number) {
 }
 
 export const eventTimeZoneLabel = "UTC−06:00";
+
+const calendarDate = new Intl.DateTimeFormat("es-MX", {
+  timeZone: "UTC",
+  dateStyle: "medium",
+});
+
+export function formatCalendarDate(date: string) {
+  return calendarDate.format(new Date(`${date}T00:00:00Z`));
+}

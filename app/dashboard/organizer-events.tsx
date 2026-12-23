@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "re
 import { EventStage } from "../../components/event-stage";
 import { Arrow, EventFacts, StatePanel } from "../ui/event-presentation";
 import { useOrganizerSession } from "./organizer-session";
+import { DailyRegistrationsChart } from "./daily-registrations-chart";
 import { OrganizerEventsSkeleton } from "./organizer-events-skeleton";
 import { Modal } from "../ui/modal";
 import { registrationPath } from "../../lib/event-registration";
@@ -272,6 +273,7 @@ export default function OrganizerEvents() {
         </button>
       </div>
       {message && !eventEditorOpen && <div className="mb-5"><OrganizerFeedback message={message} /></div>}
+      {eventList?.ownerId === userId && <DailyRegistrationsChart events={events} />}
       <section className="min-w-0" aria-labelledby="created-events">
         <div className="ledger-heading">
           <h2 id="created-events" className="section-title">Eventos creados</h2>
