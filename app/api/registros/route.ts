@@ -2,8 +2,8 @@ import { sendTicketEmail } from "../../../lib/send-ticket-email";
 import { isTicketAccessToken } from "../../../lib/ticket-access";
 import { loadTicket, submitRegistration } from "../../../lib/supabase/server";
 import type { ApiError, RegistrationFailure, RegistrationRequest, RegistrationResponse } from "../../../lib/registration";
+import { isUuid } from "../../../lib/uuid";
 
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const failureStatuses: Record<RegistrationFailure, number> = {
   duplicate_email: 409,
   event_unavailable: 404,
@@ -16,8 +16,7 @@ const failureStatuses: Record<RegistrationFailure, number> = {
 function isRegistrationRequest(value: unknown): value is RegistrationRequest {
   if (!value || typeof value !== "object") return false;
   const body = value as Partial<Record<keyof RegistrationRequest, unknown>>;
-  return typeof body.eventId === "string" && uuid.test(body.eventId)
-    && typeof body.ticketTypeId === "string" && uuid.test(body.ticketTypeId)
+  return isUuid(body.eventId) && isUuid(body.ticketTypeId)
     && typeof body.name === "string" && typeof body.email === "string";
 }
 
