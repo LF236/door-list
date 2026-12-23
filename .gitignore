@@ -14,7 +14,8 @@ supabase/.temp
 .vscode/
 
 # Codex Skills
-.agents/skills/
+.agents/skills/*
+!.agents/skills/door-list-ui/
 
 # Python cache
 __pycache__/
