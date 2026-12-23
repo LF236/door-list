@@ -1,3 +1,7 @@
+# Instrucciones del repositorio Door List
+
+El [README](README.md#convenciones-del-proyecto) resume las convenciones y documenta la configuración local.
+
 ## Contexto
 
 - Ten en cuenta que la versión instalada de Next.js puede diferir de la que conoces y consulta su documentación oficial antes de escribir código que dependa del framework.
@@ -7,16 +11,17 @@
 ## Estructura
 
 - Coloca las rutas en `app/`.
+- Coloca los manejadores de API en `app/api/`, dentro del segmento correspondiente y en un archivo `route.ts`.
 - Coloca la UI compartida en `components/`.
 - Coloca la lógica y las utilidades compartidas en `lib/`.
-- Coloca los clientes de Supabase en `lib/supabase/`.
+- Coloca los clientes de Supabase y el mapeo entre persistencia y aplicación en `lib/supabase/`.
 - Coloca las migraciones del esquema en `supabase/migrations/`.
 - Coloca cada componente que usa una sola ruta junto a esa ruta y muévelo a `components/` cuando lo usen dos o más rutas.
 
 ## Vocabulario
 
-- Mantén el significado de `Event`, `TicketType`, `Ticket` y `Registration` en todo el repositorio sin usarlos como sinónimos entre sí.
-- Nombra cada tabla con el nombre plural de su entidad en `snake_case`.
+- Usa `Event` para el evento y `TicketType` para una categoría de entrada con su propio cupo.
+- Usa `Registration` para la inscripción de un asistente y `Ticket` para la entrada emitida para un registro confirmado.
 
 ## Idioma
 
@@ -24,15 +29,15 @@
 - Escribe los textos visibles de la interfaz en español.
 - Nombra las rutas públicas en español y los componentes que las sirven en inglés.
 
-## Casing
+## Convenciones de nombres
 
-- Usa `snake_case` solo dentro de la capa de persistencia.
+- Reserva `snake_case` para la capa de persistencia y nombra las tablas en plural.
 - Usa `camelCase` en los campos de todos los contratos de solicitud y respuesta de la API.
 
 ## Fuente única de la verdad
 
 - Define en `lib/` los tipos que comparten la API, el correo y la UI, e impórtalos desde allí sin redefinirlos en los archivos que los usan.
-- Centraliza en `lib/` las utilidades de fecha y formato, y reutilízalas entre pantallas.
+- Centraliza en `lib/format.ts` las utilidades de fecha y formato, y reutilízalas entre pantallas.
 
 ## Errores
 
@@ -45,3 +50,7 @@
 
 - Guarda cada migración en un archivo versionado y evita las migraciones mediante SQL suelto.
 - Habilita RLS en cada tabla expuesta.
+
+## Verificación
+
+- Ejecuta `npm run typecheck` al modificar TypeScript y `npm run build` para comprobar cambios que afecten la compilación de producción.

@@ -11,7 +11,19 @@ npm install
 npm run dev
 ```
 
-Abre http://localhost:3000.
+Abre [http://localhost:3000](http://localhost:3000).
+
+## Convenciones del proyecto
+
+- **Rutas y componentes.** Define las rutas y los manejadores de API en `app/`. Coloca los componentes de una sola ruta junto a ella y mueve a `components/` los que se usen en dos o más rutas.
+- **Next.js e interfaz.** Consulta la documentación oficial de la versión instalada de Next.js antes de escribir código que dependa del framework. Usa Server Components por defecto y añade `"use client"` cuando el componente necesite una capacidad del navegador, como gestionar estado interactivo. Aplica la skill [door-list-ui](.agents/skills/door-list-ui/SKILL.md) al trabajar en la interfaz.
+- **Idioma.** Escribe el código, los identificadores, los tipos y los nombres de componentes en inglés. Escribe en español los textos visibles y los nombres de las rutas públicas.
+- **Modelo de dominio.** `Event` es el evento, `TicketType` define la categoría y su cupo, `Registration` representa la inscripción de un asistente y `Ticket` es la entrada emitida para un registro confirmado.
+- **Código compartido.** Define en `lib/` la lógica compartida y los tipos que usan la API, el correo y la interfaz. Reutiliza las utilidades de fecha y formato de `lib/format.ts`. Mantén los clientes de Supabase y el mapeo entre persistencia y aplicación en `lib/supabase/`.
+- **Contratos y errores.** Usa `camelCase` en los campos de solicitud y respuesta de la API. Devuelve los errores como JSON con la forma `{ error: string }` y el código HTTP correspondiente. En el cliente, comprueba `response.ok` antes de interpretar el cuerpo y muestra mensajes redactados para el usuario.
+- **Base de datos.** Reserva `snake_case` para la capa de persistencia y usa nombres de tabla en plural. Guarda los cambios de esquema en migraciones versionadas dentro de `supabase/migrations/` y habilita seguridad a nivel de fila (RLS) en cada tabla expuesta.
+
+Consulta [AGENTS.md](AGENTS.md) para ver las instrucciones completas de contribución.
 
 ## Comprobaciones y producción
 
