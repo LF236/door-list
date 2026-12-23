@@ -5,6 +5,10 @@ export type RegistrationRequest = {
   email: string;
 };
 
+export type Registration = Pick<RegistrationRequest, "ticketTypeId" | "name" | "email"> & {
+  id: string;
+};
+
 export type RegistrationFailure =
   | "duplicate_email"
   | "event_unavailable"

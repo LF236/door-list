@@ -220,6 +220,11 @@
 
   .workspace-ledger { @apply min-w-0 divide-y divide-line rounded-sheet border border-line bg-paper; }
   .ledger-heading { @apply flex flex-wrap items-baseline gap-2 border-b border-line pb-3; }
+  .organizer-event-grid { @apply mt-5 grid items-start gap-6 sm:mt-6 md:grid-cols-2 xl:grid-cols-3 xl:gap-8; }
+  .organizer-event-card { @apply p-5 xl:p-6; }
+  .organizer-event-metrics {
+    @apply mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-x-3 gap-y-4 border-y border-line py-4 tabular-nums [overflow-wrap:anywhere];
+  }
   .event-tools { @apply relative w-fit; }
   .event-tools summary { @apply list-none; }
   .event-tools summary::-webkit-details-marker { display: none; }

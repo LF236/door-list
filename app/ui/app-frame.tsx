@@ -21,7 +21,7 @@ export function AppFrame({
           <Link href="/" className="nav-link" data-active={current !== "organizer"} aria-current={current === "events" ? "page" : undefined}>
             Eventos
           </Link>
-          <Link href="/organizador" className="nav-link" data-active={current === "organizer"} aria-current={current === "organizer" ? "page" : undefined}>
+          <Link href="/dashboard" className="nav-link" data-active={current === "organizer"} aria-current={current === "organizer" ? "page" : undefined}>
             Organizador
           </Link>
         </nav>

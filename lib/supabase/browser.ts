@@ -1,13 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseConfig } from "./config";
 import {
-  eventPayload, newTicketTypePayload, mapOrganizerEvent, mapRegistrationCounts, mapRegistrationEvent, ticketTypePayload,
+  eventPayload, newTicketTypePayload, mapOrganizerEvent, mapRegistration, mapRegistrationCounts, mapRegistrationEvent, ticketTypePayload,
   type RegistrationCountsRow, type RegistrationEventRow,
 } from "./mappers";
 import type { OrganizerEvent } from "../events";
 
 export function createOrganizerClient() {
-  return supabaseConfig ? createClient(supabaseConfig.url, supabaseConfig.key) : null;
+  return supabaseConfig ? createClient(supabaseConfig.url, supabaseConfig.key, {
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+  }) : null;
 }
 
 export function createPublicRegistrationClient() {
@@ -30,11 +32,41 @@ export async function readRegistrationEvent(client: Client, eventId: string, sig
   return { error, event: !error && data ? mapRegistrationEvent(data as RegistrationEventRow) : null };
 }
 
-export async function readOrganizerEvents(client: Client, ownerId: string, signal: AbortSignal) {
-  const { data, error } = await client.from("events")
+function organizerEventsQuery(client: Client, ownerId: string) {
+  return client.from("events")
     .select("id,title,description,starts_at,venue,status,max_capacity,ticket_types(id,name,max_capacity)")
-    .eq("owner_id", ownerId).order("starts_at").abortSignal(signal);
-  return { error, events: !error && data ? data.map(mapOrganizerEvent) : [] };
+    .eq("owner_id", ownerId);
+}
+
+export async function readOrganizerEvents(client: Client, ownerId: string, signal: AbortSignal) {
+  const pageSize = 100;
+  const events: OrganizerEvent[] = [];
+  while (!signal.aborted) {
+    const { data, error } = await organizerEventsQuery(client, ownerId)
+      .order("starts_at").order("id").range(events.length, events.length + pageSize - 1).abortSignal(signal);
+    if (error) return { error, events: [] };
+    if (data.length === 0) break;
+    events.push(...data.map(mapOrganizerEvent));
+  }
+  return { error: null, events };
+}
+
+export async function readOrganizerEvent(client: Client, ownerId: string, eventId: string, signal: AbortSignal) {
+  const { data, error } = await organizerEventsQuery(client, ownerId)
+    .eq("id", eventId).abortSignal(signal).maybeSingle();
+  return { error, event: !error && data ? mapOrganizerEvent(data) : null };
+}
+
+export const organizerRegistrationsPageSize = 50;
+
+export async function readOrganizerRegistrations(client: Client, eventId: string, page: number, signal: AbortSignal) {
+  const start = page * organizerRegistrationsPageSize;
+  const { data, error, count } = await client.from("registrations")
+    .select("id,name,email,ticket_type_id", { count: "exact" }).eq("event_id", eventId)
+    .order("created_at", { ascending: false }).order("id", { ascending: false })
+    .range(start, start + organizerRegistrationsPageSize - 1).abortSignal(signal);
+  if (error || count === null) throw error ?? new Error("Missing registration count.");
+  return { registrations: data.map(mapRegistration), total: count };
 }
 
 export async function readRegistrationCounts(client: Client, eventIds: string[], signal: AbortSignal) {

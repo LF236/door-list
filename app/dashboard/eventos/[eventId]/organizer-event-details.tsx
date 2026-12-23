@@ -1,0 +1,289 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { OrganizerEvent, RegistrationCounts } from "../../../../lib/events";
+import { formatNumber } from "../../../../lib/format";
+import type { Registration } from "../../../../lib/registration";
+import {
+  organizerRegistrationsPageSize, readOrganizerEvent, readOrganizerRegistrations, readRegistrationCounts,
+} from "../../../../lib/supabase/browser";
+import { Arrow, EventFacts, LoadingStatus, PortalArt, StatePanel } from "../../../ui/event-presentation";
+import { useOrganizerSession } from "../../organizer-session";
+
+const detailLayout = "grid items-start gap-6 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.65fr)] xl:gap-8";
+
+export default function OrganizerEventDetails({ eventId }: { eventId: string | null }) {
+  const { client, session } = useOrganizerSession();
+  const ownerId = session.user.id;
+  const [event, setEvent] = useState<OrganizerEvent | null | undefined>(undefined);
+  const [eventError, setEventError] = useState(false);
+  const [counts, setCounts] = useState<RegistrationCounts | null | undefined>(undefined);
+  const [loadVersion, setLoadVersion] = useState(0);
+
+  useEffect(() => {
+    if (!eventId) return;
+    const id = eventId;
+    const request = new AbortController();
+    const { signal } = request;
+
+    async function loadEvent() {
+      try {
+        const { event, error } = await readOrganizerEvent(client, ownerId, id, signal);
+        if (signal.aborted) return;
+        if (error) throw error;
+        setEvent(event);
+        if (!event) return;
+
+        const results = await readRegistrationCounts(client, [id], signal);
+        if (!signal.aborted) setCounts(results[id] ?? null);
+      } catch {
+        if (!signal.aborted) setEventError(true);
+      }
+    }
+
+    void loadEvent();
+    return () => request.abort();
+  }, [client, eventId, loadVersion, ownerId]);
+
+  function retry() {
+    setEventError(false);
+    setCounts(undefined);
+    setLoadVersion(version => version + 1);
+  }
+
+  return (
+    <>
+      <Link href="/dashboard" className="action-link mb-4 -ml-2 w-fit sm:mb-6">
+        <Arrow className="rotate-180" /> Tus eventos
+      </Link>
+      {eventId === null || event === null ? (
+        <StatePanel heading="h1" title="Evento no disponible" />
+      ) : eventError ? (
+        <StatePanel heading="h1" title="No pudimos cargar el evento">
+          <button type="button" className="button button-secondary" onClick={retry}>Reintentar</button>
+        </StatePanel>
+      ) : event === undefined ? (
+        <EventDetailsSkeleton />
+      ) : (
+        <div className="grid gap-8 view-enter">
+          <header className="event-stage">
+            <PortalArt />
+            <div className="stage-content grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+              <div className="grid justify-items-start gap-5">
+                <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
+                  {event.status === "publicado" ? "Publicado" : "Borrador"}
+                </span>
+                <h1 className="page-title max-w-[24ch]">{event.title}</h1>
+                <EventFacts startsAt={event.startsAt} venue={event.venue} />
+              </div>
+              <dl className="grid content-end gap-2 border-t border-stage-muted/30 pt-4 md:min-w-44 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+                <dt className="text-sm font-medium text-stage-muted">Registros confirmados</dt>
+                <dd aria-live="polite" className="font-semibold tabular-nums text-admit">
+                  {counts === undefined ? (
+                    <span className="text-sm">Cargando…</span>
+                  ) : counts === null ? (
+                    <span className="text-sm">No disponible</span>
+                  ) : (
+                    <span className="text-4xl leading-none tracking-tight sm:text-5xl">{formatNumber(counts.total)}</span>
+                  )}
+                </dd>
+              </dl>
+            </div>
+          </header>
+
+          <div className={detailLayout}>
+            <section className="sheet p-5 sm:p-6" aria-labelledby="ticket-types">
+              <h2 id="ticket-types" className="section-title">Tipos de entrada</h2>
+              {event.ticketTypes.length === 0 ? (
+                <p className="mt-4 text-sm text-muted">Este evento aún no tiene tipos de entrada.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-line">
+                  {[...event.ticketTypes].sort((a, b) => a.name.localeCompare(b.name, "es-MX")).map(ticketType => {
+                    const registered = counts?.byTicketType[ticketType.id];
+                    const capacity = ticketType.maxCapacity;
+                    return (
+                      <li key={ticketType.id} className="grid gap-2 py-4 last:pb-0">
+                        <h3 className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</h3>
+                        {registered === undefined ? (
+                          <p className="text-sm text-muted">
+                            {counts === undefined ? "Cargando registros…" : "Registros no disponibles"} · Aforo {formatNumber(capacity)}
+                          </p>
+                        ) : (
+                          <>
+                            <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stub">
+                              <div
+                                className={`h-full rounded-full ${registered >= capacity ? "bg-stage" : "bg-action"}`}
+                                style={{ width: `${Math.min(registered / capacity, 1) * 100}%` }}
+                              />
+                            </div>
+                            <p className="text-sm text-muted tabular-nums">
+                              <strong className="font-semibold text-ink">{formatNumber(registered)} de {formatNumber(capacity)}</strong> registros
+                            </p>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {counts === null && event.ticketTypes.length > 0 && (
+                <button type="button" className="action-link mt-3 -ml-2" onClick={retry}>Reintentar conteos</button>
+              )}
+            </section>
+
+            <AttendeeList event={event} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function AttendeeList({ event }: { event: OrganizerEvent }) {
+  const { client } = useOrganizerSession();
+  const eventId = event.id;
+  const [page, setPage] = useState(0);
+  const [registrations, setRegistrations] = useState<Registration[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const pageCount = total === null ? 0 : Math.ceil(total / organizerRegistrationsPageSize);
+  const typeNames = new Map(event.ticketTypes.map(ticketType => [ticketType.id, ticketType.name]));
+
+  useEffect(() => {
+    const request = new AbortController();
+    const { signal } = request;
+
+    void readOrganizerRegistrations(client, eventId, page, signal).then(result => {
+      if (signal.aborted) return;
+      setRegistrations(result.registrations);
+      setTotal(result.total);
+    }).catch(() => {
+      if (!signal.aborted) setError(true);
+    });
+
+    return () => request.abort();
+  }, [client, eventId, page, loadVersion]);
+
+  function changePage(next: number) {
+    setError(false);
+    setRegistrations(null);
+    setPage(next);
+  }
+
+  return (
+    <section className="sheet overflow-hidden" aria-labelledby="registered-attendees">
+      <div className="border-b border-line p-5 sm:p-6">
+        <h2 id="registered-attendees" className="section-title">Asistentes registrados</h2>
+      </div>
+      {error ? (
+        <div className="grid justify-items-start gap-3 p-5 sm:p-6">
+          <p role="alert" className="text-muted">No pudimos cargar la lista de asistentes.</p>
+          <button type="button" className="button button-secondary" onClick={() => {
+            setError(false);
+            setLoadVersion(version => version + 1);
+          }}>Reintentar</button>
+        </div>
+      ) : registrations === null ? (
+        <AttendeeRowsSkeleton />
+      ) : registrations.length === 0 ? (
+        <p className="p-5 text-sm text-muted sm:p-6">Aún no hay asistentes registrados.</p>
+      ) : (
+        <table aria-labelledby="registered-attendees" className="w-full table-fixed text-left text-sm">
+          <thead className="border-b border-line bg-canvas/65 text-muted">
+            <tr>
+              <th scope="col" className="w-[62%] px-5 py-3 font-medium sm:w-[30%] sm:px-6">Nombre</th>
+              <th scope="col" className="hidden w-[42%] px-3 py-3 font-medium sm:table-cell">Correo</th>
+              <th scope="col" className="px-3 py-3 pr-5 font-medium sm:pr-6">Tipo de entrada</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {registrations.map(registration => (
+              <tr key={registration.id} className="[overflow-wrap:anywhere] hover:bg-canvas/50">
+                <th scope="row" className="px-5 py-3 text-left align-top font-semibold sm:px-6">
+                  {registration.name}
+                  <span className="mt-1 block font-normal text-muted sm:hidden">{registration.email}</span>
+                </th>
+                <td className="hidden px-3 py-3 align-top text-muted sm:table-cell">{registration.email}</td>
+                <td className="px-3 py-3 pr-5 align-top sm:pr-6">
+                  <span className="inline-block rounded-control bg-stub px-2 py-1 text-xs leading-normal font-medium">
+                    {typeNames.get(registration.ticketTypeId) ?? "No disponible"}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {pageCount > 1 && (
+        <nav aria-label="Paginación de asistentes" className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-5 sm:px-6">
+          <button type="button" className="button button-secondary" disabled={page === 0} onClick={() => changePage(page - 1)}>Anterior</button>
+          <span role="status" className="text-sm text-muted tabular-nums">Página {formatNumber(page + 1)} de {formatNumber(pageCount)}</span>
+          <button type="button" className="button button-secondary" disabled={page + 1 >= pageCount} onClick={() => changePage(page + 1)}>Siguiente</button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
+function EventDetailsSkeleton() {
+  return (
+    <LoadingStatus label="Cargando evento…">
+      <div className="grid gap-8">
+        <div className="event-stage">
+          <PortalArt />
+          <div className="stage-content grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10">
+            <div className="grid gap-5">
+              <span className="skeleton-block h-6 w-24" />
+              <span className="skeleton-block h-10 w-4/5 sm:h-14 sm:max-w-lg" />
+              <span className="skeleton-block h-6 w-3/5 sm:max-w-xs" />
+            </div>
+            <div className="grid gap-2 border-t border-stage-muted/30 pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+              <span className="skeleton-block h-5 w-40" />
+              <span className="skeleton-block h-10 w-16" />
+            </div>
+          </div>
+        </div>
+        <div className={detailLayout}>
+          <div className="sheet grid gap-4 p-5 sm:p-6">
+            <span className="skeleton-block h-6 w-36" />
+            <span className="skeleton-block h-5 w-28" />
+            <span className="skeleton-block h-2 w-full" />
+          </div>
+          <div className="sheet hidden lg:block">
+            <div className="border-b border-line p-6">
+              <span className="skeleton-block h-6 w-48" />
+            </div>
+            <AttendeeRowsPlaceholder />
+          </div>
+        </div>
+      </div>
+    </LoadingStatus>
+  );
+}
+
+function AttendeeRowsSkeleton() {
+  return (
+    <LoadingStatus label="Cargando asistentes…">
+      <AttendeeRowsPlaceholder />
+    </LoadingStatus>
+  );
+}
+
+function AttendeeRowsPlaceholder() {
+  return (
+    <div className="divide-y divide-line">
+      {[0, 1, 2].map(row => (
+        <div key={row} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 sm:grid-cols-[30%_minmax(0,1fr)_auto] sm:px-6">
+          <div className="grid gap-2">
+            <span className="skeleton-block h-5 w-4/5 sm:max-w-36" />
+            <span className="skeleton-block h-4 w-3/5 sm:hidden" />
+          </div>
+          <span className="skeleton-block hidden h-5 w-4/5 sm:block" />
+          <span className="skeleton-block h-6 w-20" />
+        </div>
+      ))}
+    </div>
+  );
+}
