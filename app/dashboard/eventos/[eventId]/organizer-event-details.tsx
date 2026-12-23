@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EventStage } from "../../../../components/event-stage";
 import type { OrganizerEvent, RegistrationCounts } from "../../../../lib/events";
+import { attendeesCsv, attendeesFilename } from "../../../../lib/export/attendees";
+import { readActiveAttendees } from "./attendee-data";
 import { formatNumber } from "../../../../lib/format";
 import type { Registration } from "../../../../lib/registration";
 import {
-  organizerRegistrationsPageSize, readOrganizerEvent, readOrganizerRegistrations, readRegistrationCounts,
+  organizerRegistrationsPageSize, readOrganizerEvent, readOrganizerRegistrations,
 } from "../../../../lib/supabase/browser";
 import { Arrow, EventFacts, LoadingStatus, StatePanel } from "../../../ui/event-presentation";
 import { useOrganizerSession } from "../../organizer-session";
@@ -37,8 +39,14 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
         setEvent(event);
         if (!event) return;
 
-        const results = await readRegistrationCounts(client, [id], signal);
-        if (!signal.aborted) setCounts(results[id] ?? null);
+        try {
+          const attendees = await readActiveAttendees(client, id, signal);
+          const byTicketType: RegistrationCounts["byTicketType"] = {};
+          for (const attendee of attendees) byTicketType[attendee.ticketTypeId] = (byTicketType[attendee.ticketTypeId] ?? 0) + 1;
+          if (!signal.aborted) setCounts({ total: attendees.length, byTicketType });
+        } catch {
+          if (!signal.aborted) setCounts(null);
+        }
       } catch {
         if (!signal.aborted) setEventError(true);
       }
@@ -100,25 +108,26 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
                 ) : (
                   <ul className="divide-y divide-line">
                     {[...event.ticketTypes].sort((a, b) => a.name.localeCompare(b.name, "es-MX")).map(ticketType => {
-                      const registered = counts?.byTicketType[ticketType.id];
-                      const capacity = ticketType.maxCapacity;
+                      const registered = counts ? counts.byTicketType[ticketType.id] ?? 0 : undefined;
+                      const capacity: number | null = ticketType.maxCapacity;
                       return (
                         <li key={ticketType.id} className="grid gap-2 py-4 first:pt-0 last:pb-0">
                           <h3 className="font-semibold [overflow-wrap:anywhere]">{ticketType.name}</h3>
                           {registered === undefined ? (
                             <p className="text-sm text-muted">
-                              {counts === undefined ? "Cargando registros…" : "Registros no disponibles"} · Aforo {formatNumber(capacity)}
+                              {counts === undefined ? "Cargando registros…" : "Registros no disponibles"} · Aforo {capacity === null ? "sin límite" : formatNumber(capacity)}
                             </p>
                           ) : (
                             <>
-                              <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stub">
+                              {capacity !== null && <div role="progressbar" aria-label={`Ocupación de ${ticketType.name}`} aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(registered, capacity)} className="h-2 overflow-hidden rounded-full bg-stub">
                                 <div
                                   className={`h-full rounded-full ${registered >= capacity ? "bg-stage" : "bg-action"}`}
                                   style={{ width: `${Math.min(registered / capacity, 1) * 100}%` }}
                                 />
-                              </div>
+                              </div>}
                               <p className="text-sm text-muted tabular-nums">
-                                <strong className="font-semibold text-ink">{formatNumber(registered)} de {formatNumber(capacity)}</strong> registros
+                                <strong className="font-semibold text-ink">{formatNumber(registered)} / {capacity === null ? "sin límite" : formatNumber(capacity)}</strong> vendidas
+                                {capacity !== null && <> · Faltan {formatNumber(Math.max(0, capacity - registered))}</>}
                               </p>
                             </>
                           )}
@@ -149,6 +158,8 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const pageCount = total === null ? 0 : Math.ceil(total / organizerRegistrationsPageSize);
   const typeNames = new Map(event.ticketTypes.map(ticketType => [ticketType.id, ticketType.name]));
 
@@ -173,11 +184,36 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
     setPage(next);
   }
 
+  async function download() {
+    setExporting(true);
+    setExportError(false);
+    try {
+      const attendees = await readActiveAttendees(client, eventId);
+      const blob = new Blob([attendeesCsv(attendees, typeNames)], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attendeesFilename(event.title, new Date());
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <section className="sheet overflow-hidden" aria-labelledby="registered-attendees">
       <div className="panel-heading">
         <h2 id="registered-attendees" className="section-title">Asistentes registrados</h2>
+        <button type="button" className="button button-secondary" disabled={exporting} onClick={download}>
+          {exporting ? "Preparando…" : "Descargar CSV"}
+        </button>
       </div>
+      {exportError && <p role="alert" className="panel-body text-sm text-muted">No pudimos descargar la lista. Inténtalo de nuevo.</p>}
       {error ? (
         <div className="panel-body grid justify-items-start gap-3">
           <p role="alert" className="text-muted">No pudimos cargar la lista de asistentes.</p>
