@@ -79,11 +79,10 @@ async function OpenEvents() {
               const { day, month, year } = formatShortEventDate(event.startsAt);
 
               return (
-                <li key={event.id} className="event-row sheet">
+                <li key={event.id} className="event-row">
                   <div className="event-date" aria-hidden="true">
-                    <strong className="text-2xl leading-none sm:text-3xl">{day}</strong>
-                    <span className="text-sm font-medium">{month}</span>
-                    <span className="text-xs font-semibold">{year}</span>
+                    <strong className="text-3xl leading-none">{day}</strong>
+                    <span className="text-sm font-semibold uppercase tracking-wide">{month} {year}</span>
                   </div>
                   <article aria-labelledby={`event-${event.id}`} className="min-w-0">
                     <h3 id={`event-${event.id}`} className="text-lg font-semibold [overflow-wrap:anywhere]">{event.title}</h3>

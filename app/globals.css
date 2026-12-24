@@ -131,9 +131,9 @@
   .stage-lead .portal-frame { opacity: 0.65; }
   .registration-grid { @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.64fr)]; }
 
-  .event-index { @apply grid gap-3; }
-  .event-row { @apply grid min-w-0 items-center gap-4 p-4 sm:grid-cols-[5rem_minmax(0,1fr)_auto] sm:gap-6 sm:p-5; }
-  .event-date { @apply flex w-fit items-baseline gap-1.5 border-l-2 border-action pl-3 text-action tabular-nums sm:grid sm:gap-0; }
+  .event-index { @apply divide-y divide-line border-y border-line; }
+  .event-row { @apply grid min-w-0 items-start gap-4 py-5 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:items-center sm:gap-6; }
+  .event-date { @apply flex w-fit items-baseline gap-2 text-action tabular-nums; }
 
   .pass {
     @apply mx-auto grid min-w-0 max-w-5xl rounded-sheet border border-line bg-paper lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.65fr)];
