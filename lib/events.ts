@@ -7,6 +7,8 @@ export type Event = {
 };
 
 export type TicketType = { id: string; name: string };
+export type EventTicketAvailability = { id: string; name: string; remaining: number };
+export type PublicEvent = Event & { ticketTypes: EventTicketAvailability[] };
 export type PublicTicketType = TicketType & { available: boolean; remaining?: number };
 export type PublicRegistrationEvent = Omit<Event, "id"> & { ticketTypes: PublicTicketType[] };
 

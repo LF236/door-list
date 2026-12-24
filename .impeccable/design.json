@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T00:00:00.000Z",
+  "title": "Design System: Door List",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Lienzo malva",
+        "canonical": "#f4f2f7",
+        "tonalRamp": [
+          "#21192c",
+          "#392d47",
+          "#51445f",
+          "#695c78",
+          "#82758f",
+          "#9d92a9",
+          "#c6bfce",
+          "#f4f2f7"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Papel",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#21192c",
+          "#413b47",
+          "#615d66",
+          "#817e85",
+          "#a1a0a4",
+          "#c2c1c3",
+          "#e2e2e3",
+          "#ffffff"
+        ]
+      },
+      "stub": {
+        "role": "neutral",
+        "displayName": "Talón",
+        "canonical": "#ece7f2",
+        "tonalRamp": [
+          "#21192c",
+          "#3c3348",
+          "#574c64",
+          "#736682",
+          "#8e829f",
+          "#aba1b8",
+          "#cbc4d3",
+          "#ece7f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "canonical": "#21192c",
+        "tonalRamp": [
+          "#100c16",
+          "#21192c",
+          "#392d45",
+          "#51445e",
+          "#695c77",
+          "#827590",
+          "#a49aaf",
+          "#eeeaf2"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria",
+        "canonical": "#645970",
+        "tonalRamp": [
+          "#21192c",
+          "#342a40",
+          "#473c55",
+          "#5a4f69",
+          "#706681",
+          "#8b8299",
+          "#b1aab9",
+          "#eeecf1"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Línea malva",
+        "canonical": "#dcd4e4",
+        "tonalRamp": [
+          "#21192c",
+          "#3a3044",
+          "#534960",
+          "#6d627c",
+          "#887d96",
+          "#a79eaf",
+          "#c7c1cd",
+          "#dcd4e4"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Control malva",
+        "canonical": "#8e809c",
+        "tonalRamp": [
+          "#21192c",
+          "#342a40",
+          "#473c55",
+          "#5d516c",
+          "#756984",
+          "#8e809c",
+          "#beb5c7",
+          "#f1eff3"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Violeta de acción",
+        "canonical": "#513684",
+        "tonalRamp": [
+          "#180d2a",
+          "#2a1846",
+          "#3c2462",
+          "#513684",
+          "#745ba1",
+          "#9986bb",
+          "#c3b8d7",
+          "#f2eef8"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Violeta profundo",
+        "canonical": "#41296e",
+        "tonalRamp": [
+          "#140b24",
+          "#24153d",
+          "#352056",
+          "#41296e",
+          "#68518e",
+          "#8e7dad",
+          "#b9afcd",
+          "#f0edf5"
+        ]
+      },
+      "stage": {
+        "role": "primary",
+        "displayName": "Escenario nocturno",
+        "canonical": "#251a33",
+        "tonalRamp": [
+          "#100b17",
+          "#251a33",
+          "#38294a",
+          "#4d3a62",
+          "#634d7a",
+          "#7b6391",
+          "#aa9db8",
+          "#f0edf3"
+        ]
+      },
+      "stage-text": {
+        "role": "neutral",
+        "displayName": "Texto del escenario",
+        "canonical": "#fff6f0",
+        "tonalRamp": [
+          "#251a33",
+          "#42354a",
+          "#5e5062",
+          "#7b6c7a",
+          "#988993",
+          "#b6a8ac",
+          "#d8ccca",
+          "#fff6f0"
+        ]
+      },
+      "stage-muted": {
+        "role": "neutral",
+        "displayName": "Texto secundario del escenario",
+        "canonical": "#ddd0ea",
+        "tonalRamp": [
+          "#251a33",
+          "#3a2c47",
+          "#4f3f5b",
+          "#675674",
+          "#806d8c",
+          "#9c8aa6",
+          "#bcaec2",
+          "#ddd0ea"
+        ]
+      },
+      "admit": {
+        "role": "primary",
+        "displayName": "Durazno de acceso",
+        "canonical": "#f9d4b5",
+        "tonalRamp": [
+          "#38251a",
+          "#69462f",
+          "#9a6846",
+          "#c18b64",
+          "#d7a982",
+          "#e5bf9f",
+          "#f0cdb2",
+          "#f9d4b5"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Verde positivo",
+        "canonical": "#18543c",
+        "tonalRamp": [
+          "#0c291e",
+          "#18543c",
+          "#287653",
+          "#43946e",
+          "#65ad8b",
+          "#91c4aa",
+          "#c2decf",
+          "#eff8f3"
+        ]
+      },
+      "success-wash": {
+        "role": "semantic",
+        "displayName": "Lavado positivo",
+        "canonical": "#dff3e9",
+        "tonalRamp": [
+          "#18543c",
+          "#286247",
+          "#3d7157",
+          "#568269",
+          "#72967f",
+          "#92ad9c",
+          "#b8cdbf",
+          "#dff3e9"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Rojo de peligro",
+        "canonical": "#982e46",
+        "tonalRamp": [
+          "#401321",
+          "#641c31",
+          "#80243a",
+          "#982e46",
+          "#ad4a60",
+          "#c27384",
+          "#d9a9b4",
+          "#f7edef"
+        ]
+      },
+      "danger-wash": {
+        "role": "semantic",
+        "displayName": "Lavado de peligro",
+        "canonical": "#f9e7eb",
+        "tonalRamp": [
+          "#982e46",
+          "#a6455a",
+          "#b35d70",
+          "#c27988",
+          "#d09aa5",
+          "#dfbbc2",
+          "#edd6da",
+          "#f9e7eb"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "stage",
+        "value": "0 24px 42px -34px rgb(39 26 54 / 65%)",
+        "purpose": "Dar profundidad contenida al escenario y al pase."
+      },
+      {
+        "name": "overlay",
+        "value": "0 24px 80px -30px rgb(26 16 42 / 55%)",
+        "purpose": "Separar menús y diálogos flotantes."
+      }
+    ],
+    "motion": [
+      {
+        "name": "quick",
+        "value": "110ms",
+        "purpose": "Cambios breves de color y enlace."
+      },
+      {
+        "name": "control",
+        "value": "160ms",
+        "purpose": "Respuesta de controles y estados."
+      },
+      {
+        "name": "enter",
+        "value": "260ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Entrada de paneles y diálogo."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0ms",
+        "purpose": "Eliminar movimiento cuando el sistema lo solicita."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "40rem"
+      },
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      },
+      {
+        "name": "xl",
+        "value": "80rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción principal violeta del producto.",
+      "html": "<button class=\"ds-button-primary\">Guardar</button>",
+      "css": ".ds-button-primary { min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid transparent; border-radius: .5rem; background: #513684; color: #fff; font: 600 .875rem system-ui, sans-serif; transition: background-color 160ms, transform 110ms; } .ds-button-primary:hover { background: #41296e; } .ds-button-primary:focus-visible { outline: 3px solid #513684; outline-offset: 3px; } .ds-button-primary:active { transform: scale(.98); }"
+    },
+    {
+      "name": "Botón secundario",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Acción alternativa sobre superficie clara.",
+      "html": "<button class=\"ds-button-secondary\">Cancelar</button>",
+      "css": ".ds-button-secondary { min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid #dcd4e4; border-radius: .5rem; background: #fff; color: #21192c; font: 600 .875rem system-ui, sans-serif; } .ds-button-secondary:hover { background: #ece7f2; } .ds-button-secondary:focus-visible { outline: 3px solid #513684; outline-offset: 3px; } .ds-button-secondary:active { transform: scale(.98); }"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo de formulario claro con foco violeta.",
+      "html": "<input class=\"ds-input\" aria-label=\"Nombre\" />",
+      "css": ".ds-input { width: 100%; min-height: 2.75rem; margin-top: .375rem; padding: .5rem .75rem; border: 1px solid #8e809c; border-radius: .5rem; background: #fff; color: #21192c; font: 400 1rem/1.5 system-ui, sans-serif; } .ds-input:hover, .ds-input:focus { border-color: #513684; } .ds-input:focus-visible { outline: 3px solid #513684; outline-offset: 3px; }"
+    },
+    {
+      "name": "Navegación",
+      "kind": "nav",
+      "description": "Enlaces operativos con indicador de selección.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\">Eventos</a></nav>",
+      "css": ".ds-nav a { display: inline-flex; min-height: 2.75rem; align-items: center; padding: 0 .75rem; border-radius: .5rem; color: #645970; font: 600 .875rem system-ui, sans-serif; text-decoration: none; } .ds-nav a:hover, .ds-nav a:focus-visible { color: #513684; } .ds-nav a:focus-visible { outline: 3px solid #513684; outline-offset: 3px; } .ds-nav a:active { transform: scale(.98); }"
+    },
+    {
+      "name": "Hoja",
+      "kind": "card",
+      "refersTo": "sheet",
+      "description": "Superficie base de paneles y contenido agrupado.",
+      "html": "<section class=\"ds-sheet\">Detalles del evento</section>",
+      "css": ".ds-sheet { padding: 1.25rem; border: 1px solid #dcd4e4; border-radius: 1rem; background: #fff; color: #21192c; font: 400 1rem/1.5 system-ui, sans-serif; } .ds-sheet:focus-visible { outline: 3px solid #513684; outline-offset: 3px; }"
+    },
+    {
+      "name": "Escenario de evento",
+      "kind": "custom",
+      "description": "Presentación nocturna del evento con acento de acceso.",
+      "html": "<section class=\"ds-stage\"><h2>Sesión</h2><p>Fecha y lugar</p></section>",
+      "css": ".ds-stage { padding: 2.25rem; border-radius: 1rem; background: #251a33; color: #fff6f0; box-shadow: 0 24px 42px -34px rgb(39 26 54 / 65%); } .ds-stage p { color: #ddd0ea; } .ds-stage:focus-visible { outline: 3px solid #f9d4b5; outline-offset: 3px; }"
+    },
+    {
+      "name": "Etiqueta de estado",
+      "kind": "chip",
+      "description": "Estado compacto sobre el talón malva.",
+      "html": "<span class=\"ds-status\">Borrador</span>",
+      "css": ".ds-status { display: inline-flex; align-items: center; gap: .5rem; padding: .25rem .625rem; border-radius: .5rem; background: #ece7f2; color: #21192c; font: 600 .875rem system-ui, sans-serif; } .ds-status::before { width: .375rem; height: .375rem; border-radius: 50%; background: currentColor; content: \"\"; } .ds-status:focus-visible { outline: 3px solid #513684; outline-offset: 3px; }"
+    },
+    {
+      "name": "Pase",
+      "kind": "custom",
+      "description": "Entrada con detalles y zona separada para escaneo.",
+      "html": "<section class=\"ds-pass\"><div>Entrada</div><div class=\"ds-pass-scan\">Código</div></section>",
+      "css": ".ds-pass { display: grid; overflow: hidden; border: 1px solid #dcd4e4; border-radius: 1rem; background: #fff; color: #21192c; box-shadow: 0 24px 42px -34px rgb(39 26 54 / 65%); } .ds-pass-scan { padding: 1.5rem; border-top: 1px dashed #8e809c; background: #ece7f2; text-align: center; } .ds-pass:focus-visible { outline: 3px solid #513684; outline-offset: 3px; } @media (min-width: 64rem) { .ds-pass { grid-template-columns: 1fr .65fr; } .ds-pass-scan { border-top: 0; border-left: 1px dashed #8e809c; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "El pase de acceso",
+    "overview": "Door List toma el pase de un evento como referencia visual: información que se identifica rápido, una superficie clara para leer y un área de acceso con presencia propia. El tono urbano y nocturno vive en el escenario violeta y sus acentos cálidos; el resto de la interfaz mantiene una base luminosa para que el panel de organización y los formularios se lean con facilidad.\n\nLa interfaz combina tipografía sans serif del sistema, bordes suaves y divisiones finas. La profundidad se reserva para el escenario del evento y las capas flotantes. Los detalles gráficos de portales enmarcan la presentación sin competir con los datos del evento.",
+    "keyCharacteristics": [
+      "Base clara con escenario violeta oscuro y acento cálido de acceso.",
+      "Jerarquía compacta, títulos de tracking cerrado y datos fáciles de escanear.",
+      "Bordes y separadores sostienen la estructura; las sombras tienen usos puntuales."
+    ],
+    "rules": [
+      {
+        "name": "The Night Stage Rule",
+        "body": "Reserva el contraste nocturno y los brillos violetas para presentar el evento; mantén hojas, formularios y superficies de trabajo en la paleta clara.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do reservar #251a33 y el arte de portal para las presentaciones de evento.",
+      "Do mantener contraste de texto con tinta sobre superficies claras y texto cálido sobre el escenario.",
+      "Do usar #513684 para acciones primarias y foco visible.",
+      "Do respetar el radio de 0.5rem en controles y 1rem en hojas.",
+      "Do preservar el movimiento reducido de la interfaz."
+    ],
+    "donts": [
+      "Don't extender el escenario oscuro a formularios o al panel de operación.",
+      "Don't añadir sombras a todas las superficies; reservar elevación para escenario, pase y capas flotantes.",
+      "Don't usar el acento durazno como color general de acción; está reservado para admisión y énfasis del escenario."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "bc1f149fa2c411842803339418a1b0179926a61a84032f20d8bc43c0381be3ce"
+  }
+}

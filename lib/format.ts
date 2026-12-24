@@ -22,6 +22,7 @@ const shortEventDate = new Intl.DateTimeFormat("es-MX", {
   timeZone: eventTimeZone,
   month: "short",
   day: "numeric",
+  year: "numeric",
 });
 
 export function formatShortEventDate(startsAt: string) {
@@ -29,6 +30,7 @@ export function formatShortEventDate(startsAt: string) {
   return {
     day: parts.find(part => part.type === "day")?.value,
     month: parts.find(part => part.type === "month")?.value,
+    year: parts.find(part => part.type === "year")?.value,
   };
 }
 

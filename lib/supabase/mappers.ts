@@ -1,11 +1,12 @@
 import type {
-  Event, OrganizerEvent, PublicRegistrationEvent, PublicTicketType, RegistrationCounts, Ticket,
+  Event, EventTicketAvailability, OrganizerEvent, PublicEvent, PublicRegistrationEvent, PublicTicketType, RegistrationCounts, Ticket,
 } from "../events";
 import type { Registration, RegistrationFailure, RegistrationRequest, RegistrationResult } from "../registration";
 
 type EventDetailsRow = Omit<Event, "id" | "startsAt"> & { starts_at: string };
 
 export type EventRow = EventDetailsRow & { id: string };
+export type PublicEventRow = EventRow & { ticket_types: EventTicketAvailability[] };
 export type OrganizerEventRow = EventRow & {
   status: OrganizerEvent["status"];
   max_capacity: number | null;
@@ -34,6 +35,10 @@ function mapEventDetails(row: EventDetailsRow) {
 
 export function mapEvent(row: EventRow): Event {
   return { id: row.id, ...mapEventDetails(row) };
+}
+
+export function mapPublicEvent(row: PublicEventRow): PublicEvent {
+  return { ...mapEvent(row), ticketTypes: row.ticket_types };
 }
 
 export function mapOrganizerEvent(row: OrganizerEventRow): OrganizerEvent {

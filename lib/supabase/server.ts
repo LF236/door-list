@@ -1,11 +1,10 @@
-import type { Event } from "../events";
+import type { PublicEvent } from "../events";
 import type { RegistrationRequest } from "../registration";
-import { isRegistrationDay } from "../format";
 import { isTicketAccessToken } from "../ticket-access";
 import { supabaseConfig } from "./config";
 import {
-  mapEvent, mapRegistrationResult, mapTicket, registrationParams,
-  type EventRow, type RegistrationResultRow, type TicketRow,
+  mapPublicEvent, mapRegistrationResult, mapTicket, registrationParams,
+  type PublicEventRow, type RegistrationResultRow, type TicketRow,
 } from "./mappers";
 
 async function ticketRpc<T>(
@@ -36,31 +35,22 @@ export async function loadTicket(token: string) {
   return row ? mapTicket(row) : null;
 }
 
-export async function loadOpenEvents(now: Date): Promise<Event[] | null> {
+export async function loadOpenEvents(): Promise<PublicEvent[] | null> {
   if (!supabaseConfig) return null;
   const { url, key } = supabaseConfig;
   try {
-    const endpoint = new URL("/rest/v1/events", url);
-    endpoint.search = new URLSearchParams({
-      select: "id,title,starts_at,venue,description",
-      status: "eq.publicado",
-      order: "starts_at.asc,id.asc",
-      limit: "100",
-    }).toString();
+    const endpoint = new URL("/rest/v1/rpc/get_public_open_events", url);
+    const response = await fetch(endpoint, {
+      method: "POST",
+      cache: "no-store",
+      headers: { apikey: key, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
 
-    const events: Event[] = [];
-    const signal = AbortSignal.timeout(8000);
-    let offset = 0;
-    while (true) {
-      endpoint.searchParams.set("offset", String(offset));
-      const response = await fetch(endpoint, { cache: "no-store", headers: { apikey: key }, signal });
-      if (!response.ok) return null;
-
-      const page: EventRow[] = await response.json();
-      if (page.length === 0) return events;
-      events.push(...page.map(mapEvent).filter(event => isRegistrationDay(event.startsAt, now)));
-      offset += page.length;
-    }
+    const rows: PublicEventRow[] = await response.json();
+    return rows.map(mapPublicEvent);
   } catch {
     return null;
   }
