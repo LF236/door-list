@@ -7,9 +7,14 @@ import { loadTicket } from "../../../lib/supabase/server";
 import { ticketQr } from "../../../lib/ticket-qr";
 
 const ticketStates = {
-  valid: { label: "Válida", style: "status-positive" },
-  used: { label: "Usada", style: "" },
-  revoked: { label: "Revocada", style: "status-negative" },
+  valid: { label: "Válida", style: "status-positive", explanation: "Esta entrada está lista para presentarse en el acceso." },
+  used: { label: "Usada", style: "", explanation: "Esta entrada ya fue utilizada y no permite un nuevo acceso." },
+  revoked: { label: "Revocada", style: "status-negative", explanation: "Esta entrada fue revocada y no permite el acceso." },
+};
+const unknownTicketState = {
+  label: "Estado desconocido",
+  style: "",
+  explanation: "No podemos confirmar si esta entrada permite el acceso. Consulta al organizador antes del evento.",
 };
 
 export const metadata: Metadata = {
@@ -32,18 +37,18 @@ async function TicketContent({ params }: { params: Promise<{ token: string }> })
   const ticket = await loadTicket(token).catch(() => undefined);
 
   if (ticket === null) {
-    return <StatePanel heading="h1" title="Entrada no disponible" description="Revisa que el enlace esté completo." />;
+    return <StatePanel heading="h1" title="Entrada no disponible" description="Revisa que el enlace esté completo. Si sigue sin abrir, pide al organizador que confirme el enlace de tu entrada." />;
   }
 
   if (!ticket) {
     return (
-      <StatePanel heading="h1" title="No pudimos cargar la entrada">
+      <StatePanel heading="h1" title="No pudimos cargar la entrada" description="Si el problema continúa, pide al organizador que confirme tu entrada.">
         <a className="button" href={ticketPath(token)}>Reintentar</a>
       </StatePanel>
     );
   }
 
-  const status = ticketStates[ticket.status];
+  const status = ticketStates[ticket.status as keyof typeof ticketStates] ?? unknownTicketState;
   const qr = ticketQr(ticket.code);
 
   return (
@@ -57,7 +62,11 @@ async function TicketContent({ params }: { params: Promise<{ token: string }> })
       </header>
       <div className="pass-scan">
         <p className={`status-label ${status.style}`}><span className="sr-only">Estado de la entrada </span>{status.label}</p>
-        <img src={qr.dataUrl} width={qr.size} height={qr.size} alt="Código QR de la entrada" className="h-auto max-w-full bg-paper" />
+        <figure className="pass-qr">
+          <img src={qr.dataUrl} width={qr.size} height={qr.size} alt="Código QR de la entrada" className="h-auto max-w-full" />
+          <figcaption className="sr-only">Presenta este código QR en el acceso.</figcaption>
+        </figure>
+        <p className="max-w-sm text-sm text-muted">{status.explanation}</p>
         <p className="min-w-0 text-sm text-muted">
           Código de entrada <code className="pass-code mt-1 block">{ticket.code}</code>
         </p>

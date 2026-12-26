@@ -145,8 +145,14 @@
   }
 
   .pass-scan {
-    @apply relative grid min-w-0 content-center justify-items-center gap-3 border-b border-dashed border-control bg-stub p-5 text-center sm:p-8 lg:col-start-2 lg:row-start-2 lg:rounded-br-sheet lg:border-b-0 lg:border-l;
+    @apply relative grid min-w-0 content-center justify-items-center gap-4 border-b border-dashed border-control bg-stub p-5 text-center sm:p-8 lg:col-start-2 lg:row-start-2 lg:rounded-br-sheet lg:border-b-0 lg:border-l;
   }
+
+  .pass-qr {
+    @apply grid size-[min(15rem,100%)] place-items-center border border-line bg-paper p-3;
+  }
+
+  .pass-qr img { @apply block size-full object-contain; }
 
   .pass-scan::before, .pass-scan::after {
     position: absolute;

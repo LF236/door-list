@@ -42,6 +42,8 @@ export default function OrganizerEvents() {
   const [message, setMessage] = useState<Feedback | null>(null);
   const [eventEditorOwner, setEventEditorOwner] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<{ id: string; name: string; kind: Confirmation["kind"] } | null>(null);
+  const deletionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [eventList, setEventList] = useState<{ ownerId: string; events: ListedEvent[] } | null>(null);
   const [eventsError, setEventsError] = useState(false);
   const [eventsVersion, setEventsVersion] = useState(0);
@@ -51,12 +53,23 @@ export default function OrganizerEvents() {
   const [ticketTypeId, setTicketTypeId] = useState<string | null>(null);
   const [ticketTypeName, setTicketTypeName] = useState("");
   const [ticketTypeCapacity, setTicketTypeCapacity] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"todos" | "publicado" | "borrador">("todos");
   const ticketTypeNameInput = useRef<HTMLInputElement>(null);
   const ticketTypeEditorTrigger = useRef<HTMLButtonElement>(null);
 
   const userId = session.user.id;
   const eventEditorOpen = eventEditorOwner !== null && eventEditorOwner === userId;
   const events = eventList && eventList.ownerId === userId ? eventList.events : [];
+  const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
+  const visibleEvents = events.filter(event => {
+    const matchesQuery = !normalizedQuery || [event.title, event.description, event.venue]
+      .some(value => value.toLocaleLowerCase("es-MX").includes(normalizedQuery));
+    return matchesQuery && (statusFilter === "todos" || event.status === statusFilter);
+  });
+  useEffect(() => () => {
+    if (deletionTimer.current !== null) clearTimeout(deletionTimer.current);
+  }, []);
   useEffect(() => {
     const client = supabase;
     const ownerId = userId;
@@ -261,27 +274,73 @@ export default function OrganizerEvents() {
     setConfirmation(previous => previous && { ...previous, open: false });
   }
 
+  function undoDeletion() {
+    if (deletionTimer.current !== null) clearTimeout(deletionTimer.current);
+    deletionTimer.current = null;
+    setPendingDeletion(null);
+    setMessage({ text: "Eliminación cancelada.", tone: "info" });
+  }
+
+  function scheduleDeletion(item: Confirmation) {
+    dismissConfirmation();
+    if (deletionTimer.current !== null) clearTimeout(deletionTimer.current);
+    setPendingDeletion({ id: item.id, name: item.name, kind: item.kind });
+    setMessage(null);
+    deletionTimer.current = setTimeout(() => {
+      deletionTimer.current = null;
+      setPendingDeletion(null);
+      if (item.kind === "event") void deleteEvent(item.id);
+      else void deleteTicketType(item.id);
+    }, 5000);
+  }
+
   return (
     <>
       <div className="page-heading view-enter">
         <div className="min-w-0">
           <h1 className="page-title">Tus eventos</h1>
           <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">Sesión de {session.user.email}</p>
+          <p className="mt-3 max-w-2xl text-sm text-muted">Configura fechas, aforo y tipos de entrada; publica el evento cuando esté listo y comparte su enlace de registro.</p>
         </div>
         <button type="button" className="button" onClick={() => openEventEditor()}>
-          <span aria-hidden="true" className="text-lg leading-none">+</span> Nuevo evento
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="size-5" focusable="false">
+            <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          Nuevo evento
         </button>
       </div>
       {message && !eventEditorOpen && <div className="mb-5"><OrganizerFeedback message={message} /></div>}
+      {pendingDeletion && !eventEditorOpen && (
+        <div className="feedback mt-5 flex flex-wrap items-center justify-between gap-3" role="status">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{pendingDeletion.kind === "event" ? "Evento" : "Tipo de entrada"} «{pendingDeletion.name}» se eliminará en unos segundos.</span>
+          <button type="button" className="button button-secondary" onClick={undoDeletion}>Deshacer</button>
+        </div>
+      )}
       {eventList?.ownerId === userId && <DailyRegistrationsChart events={events} />}
       <section className="min-w-0" aria-labelledby="created-events">
         <div className="ledger-heading">
           <h2 id="created-events" className="section-title">Eventos creados</h2>
           {eventList?.ownerId === userId && <span className="text-sm text-muted tabular-nums">{formatNumber(events.length)}</span>}
         </div>
+        {events.length > 0 && (
+          <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+            <label className="field-label min-w-0">
+              Buscar eventos
+              <input className="field mt-1 w-full" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nombre, lugar o descripción" />
+            </label>
+            <label className="field-label min-w-0">
+              Estado
+              <select className="field mt-1 w-full" value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)}>
+                <option value="todos">Todos</option>
+                <option value="publicado">Publicados</option>
+                <option value="borrador">Borradores</option>
+              </select>
+            </label>
+          </div>
+        )}
         {eventsError && (
-          <div className="sheet panel-body mt-6 grid justify-items-start gap-3">
-            <p role="alert" className="text-muted">No pudimos cargar tus eventos.</p>
+          <div className="feedback feedback-error mt-5 flex flex-wrap items-center justify-between gap-3" role="alert">
+            <p>{events.length > 0 ? "No pudimos actualizar tus eventos. Los datos visibles pueden estar desactualizados." : "No pudimos cargar tus eventos."}</p>
             <button type="button" className="button button-secondary" onClick={() => {
               setEventsError(false);
               setEventsVersion(version => version + 1);
@@ -293,8 +352,11 @@ export default function OrganizerEvents() {
             ? <StatePanel title="Aún no tienes eventos" description="Crea un evento para configurar sus tipos de entrada." />
             : <OrganizerEventsSkeleton />
         )}
+        {events.length > 0 && visibleEvents.length === 0 && (
+          <p className="mt-5 rounded-sheet border border-line bg-paper p-5 text-muted">No hay eventos que coincidan con la búsqueda y el estado.</p>
+        )}
         <div className="organizer-event-grid stagger empty:hidden">
-          {events.map(event => {
+          {visibleEvents.map(event => {
             const confirmed = event.registrationCounts?.total ?? null;
             const available = totalRemainingTickets(event);
 
@@ -309,7 +371,6 @@ export default function OrganizerEvents() {
                 </EventStage>
                 <div className="panel-body">
                   <div className="grid gap-4">
-                    {event.description && <p className="max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere]">{event.description}</p>}
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={`/dashboard/eventos/${event.id}`} className="button"
                         aria-label={`Ver registros de ${event.title}`}>
@@ -326,7 +387,7 @@ export default function OrganizerEvents() {
                         <div className="event-tools-panel">
                           <button type="button" className="action-link justify-start" aria-label={`Editar evento ${event.title}`}
                             onClick={clickEvent => { closeEventMenu(clickEvent); openEventEditor(event); }}>Editar</button>
-                          <button type="button" disabled={busy} className="action-link danger-action justify-start" aria-label={`Eliminar evento ${event.title}`}
+                          <button type="button" disabled={busy || Boolean(pendingDeletion)} className="action-link danger-action justify-start" aria-label={`Eliminar evento ${event.title}`}
                             onClick={clickEvent => {
                               closeEventMenu(clickEvent);
                               setConfirmation({ ownerId: session.user.id, id: event.id, name: event.title, kind: "event", open: true });
@@ -359,7 +420,9 @@ export default function OrganizerEvents() {
                     </div>
                   )}
 
-                  <div className="mt-5 border-t border-line pt-3">
+                  <details className="mt-5 border-t border-line pt-3">
+                    <summary className="cursor-pointer rounded-control font-semibold text-action underline decoration-line underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-action">Detalles y tipos de entrada</summary>
+                    {event.description && <p className="mt-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{event.description}</p>}
                     <div className="flex flex-wrap items-center justify-between gap-x-3">
                       <h4 className="font-bold">Tipos de entrada</h4>
                       <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id)} className="action-link text-sm">Agregar tipo</button>
@@ -384,7 +447,7 @@ export default function OrganizerEvents() {
                               </div>
                               <div className="flex flex-wrap gap-2 text-sm">
                                 <button type="button" onClick={clickEvent => editTicketType(clickEvent.currentTarget, event.id, ticketType)} className="action-link" aria-label={`Editar tipo ${ticketType.name}`}>Editar</button>
-                                <button type="button" disabled={busy} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticketType.id, name: ticketType.name, kind: "ticketType", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticketType.name}`}>Eliminar</button>
+                                <button type="button" disabled={busy || Boolean(pendingDeletion)} onClick={() => setConfirmation({ ownerId: session.user.id, id: ticketType.id, name: ticketType.name, kind: "ticketType", open: true })} className="action-link danger-action" aria-label={`Eliminar tipo ${ticketType.name}`}>Eliminar</button>
                               </div>
                             </li>
                           );
@@ -408,7 +471,7 @@ export default function OrganizerEvents() {
                         </div>
                       </form>
                     )}
-                  </div>
+                  </details>
                 </div>
               </article>
             );
@@ -470,9 +533,7 @@ export default function OrganizerEvents() {
           <button type="button" className="button button-secondary" data-initial-focus onClick={dismissConfirmation}>Cancelar</button>
           <button type="button" className="button button-danger" disabled={busy} onClick={() => {
             if (!confirmation) return;
-            dismissConfirmation();
-            if (confirmation.kind === "event") void deleteEvent(confirmation.id);
-            else void deleteTicketType(confirmation.id);
+            scheduleDeletion(confirmation);
           }}>Eliminar</button>
         </div>
       </Modal>

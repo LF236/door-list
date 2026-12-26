@@ -14,7 +14,6 @@ import {
 import { Arrow, EventFacts, LoadingStatus, StatePanel } from "../../../ui/event-presentation";
 import { useOrganizerSession } from "../../organizer-session";
 
-const detailLayout = "grid items-start gap-6 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.65fr)]";
 const stageLayout = "grid items-end gap-6 md:grid-cols-[minmax(0,1fr)_auto] lg:gap-10";
 
 export default function OrganizerEventDetails({ eventId }: { eventId: string | null }) {
@@ -24,6 +23,7 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
   const [eventError, setEventError] = useState(false);
   const [counts, setCounts] = useState<RegistrationCounts | null | undefined>(undefined);
   const [loadVersion, setLoadVersion] = useState(0);
+  const [countsVersion, setCountsVersion] = useState(0);
 
   useEffect(() => {
     if (!eventId) return;
@@ -37,16 +37,6 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
         if (signal.aborted) return;
         if (error) throw error;
         setEvent(event);
-        if (!event) return;
-
-        try {
-          const attendees = await readActiveAttendees(client, id, signal);
-          const byTicketType: RegistrationCounts["byTicketType"] = {};
-          for (const attendee of attendees) byTicketType[attendee.ticketTypeId] = (byTicketType[attendee.ticketTypeId] ?? 0) + 1;
-          if (!signal.aborted) setCounts({ total: attendees.length, byTicketType });
-        } catch {
-          if (!signal.aborted) setCounts(null);
-        }
       } catch {
         if (!signal.aborted) setEventError(true);
       }
@@ -56,10 +46,39 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
     return () => request.abort();
   }, [client, eventId, loadVersion, ownerId]);
 
-  function retry() {
+  useEffect(() => {
+    if (!eventId || !event) return;
+    const id = eventId;
+    const request = new AbortController();
+    const { signal } = request;
+
+    async function loadCounts() {
+      try {
+        const attendees = await readActiveAttendees(client, id, signal);
+        const byTicketType: RegistrationCounts["byTicketType"] = {};
+        for (const attendee of attendees) byTicketType[attendee.ticketTypeId] = (byTicketType[attendee.ticketTypeId] ?? 0) + 1;
+        if (!signal.aborted) setCounts({ total: attendees.length, byTicketType });
+      } catch {
+        if (!signal.aborted) setCounts(null);
+      }
+    }
+
+    void loadCounts();
+    return () => request.abort();
+  }, [client, countsVersion, event, eventId]);
+
+  useEffect(() => {
+    if (event) document.title = `${event.title} | Detalle del evento | Door List`;
+  }, [event]);
+
+  function retryEvent() {
     setEventError(false);
-    setCounts(undefined);
     setLoadVersion(version => version + 1);
+  }
+
+  function retryCounts() {
+    setCounts(undefined);
+    setCountsVersion(version => version + 1);
   }
 
   return (
@@ -71,7 +90,7 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
         <StatePanel heading="h1" title="Evento no disponible" />
       ) : eventError ? (
         <StatePanel heading="h1" title="No pudimos cargar el evento" alert>
-          <button type="button" className="button button-secondary" onClick={retry}>Reintentar</button>
+          <button type="button" className="button button-secondary" onClick={retryEvent}>Reintentar</button>
         </StatePanel>
       ) : event === undefined ? (
         <EventDetailsSkeleton />
@@ -80,7 +99,7 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
           <EventStage contentClassName={stageLayout}>
           <div className="grid justify-items-start gap-5">
             <span className={`status-label ${event.status === "publicado" ? "status-positive" : ""}`}>
-              {event.status === "publicado" ? "Publicado" : "Borrador"}
+              {event.status === "publicado" ? "Publicado" : event.status === "borrador" ? "Borrador" : "Estado no disponible"}
             </span>
             <h1 className="stage-title max-w-[24ch]">{event.title}</h1>
             <EventFacts startsAt={event.startsAt} venue={event.venue} />
@@ -99,10 +118,12 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
           </dl>
         </EventStage>
 
-          <div className={detailLayout}>
+          <div className="grid gap-6">
+            <AttendeeList event={event} activeAttendeeCount={counts?.total} />
             <section className="sheet" aria-labelledby="ticket-types">
               <div className="panel-heading"><h2 id="ticket-types" className="section-title">Tipos de entrada</h2></div>
               <div className="panel-body">
+                <p className="mb-4 text-sm text-muted">El conteo incluye registros con entrada válida o utilizada.</p>
                 {event.ticketTypes.length === 0 ? (
                   <p className="text-sm text-muted">Este evento aún no tiene tipos de entrada.</p>
                 ) : (
@@ -126,8 +147,21 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
                                 />
                               </div>}
                               <p className="text-sm text-muted tabular-nums">
-                                <strong className="font-semibold text-ink">{formatNumber(registered)} / {capacity === null ? "sin límite" : formatNumber(capacity)}</strong> vendidas
-                                {capacity !== null && <> · Faltan {formatNumber(Math.max(0, capacity - registered))}</>}
+                                {capacity === null ? (
+                                  <span className="inline-flex flex-wrap items-baseline gap-x-2 rounded-control bg-stub px-2 py-1">
+                                    <strong className="font-semibold text-ink">
+                                      {formatNumber(registered)} {registered === 1 ? "registro confirmado" : "registros confirmados"}
+                                    </strong>
+                                    <span className="text-muted">Aforo sin límite</span>
+                                  </span>
+                                ) : (
+                                  <>
+                                    <strong className="font-semibold text-ink">
+                                      {formatNumber(registered)} {registered === 1 ? "registro confirmado" : "registros confirmados"}
+                                    </strong>
+                                    <> de {formatNumber(capacity)} · Faltan {formatNumber(Math.max(0, capacity - registered))}</>
+                                  </>
+                                )}
                               </p>
                             </>
                           )}
@@ -137,12 +171,11 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
                   </ul>
                 )}
                 {counts === null && event.ticketTypes.length > 0 && (
-                  <button type="button" className="action-link mt-3 -ml-2" onClick={retry}>Reintentar conteos</button>
+                  <button type="button" className="action-link mt-3 -ml-2" onClick={retryCounts}>Reintentar conteos</button>
                 )}
               </div>
             </section>
 
-            <AttendeeList event={event} />
           </div>
         </div>
       )}
@@ -150,13 +183,15 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
   );
 }
 
-function AttendeeList({ event }: { event: OrganizerEvent }) {
+function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; activeAttendeeCount: number | undefined }) {
   const { client } = useOrganizerSession();
   const eventId = event.id;
   const [page, setPage] = useState(0);
   const [registrations, setRegistrations] = useState<Registration[] | null>(null);
+  const [registrationsPage, setRegistrationsPage] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState(false);
+  const [loadingPage, setLoadingPage] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -170,9 +205,15 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
     void readOrganizerRegistrations(client, eventId, page, signal).then(result => {
       if (signal.aborted) return;
       setRegistrations(result.registrations);
+      setRegistrationsPage(page);
       setTotal(result.total);
+      setError(false);
+      setLoadingPage(false);
     }).catch(() => {
-      if (!signal.aborted) setError(true);
+      if (!signal.aborted) {
+        setError(true);
+        setLoadingPage(false);
+      }
     });
 
     return () => request.abort();
@@ -180,7 +221,7 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
 
   function changePage(next: number) {
     setError(false);
-    setRegistrations(null);
+    setLoadingPage(true);
     setPage(next);
   }
 
@@ -213,17 +254,25 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
           {exporting ? "Preparando…" : "Descargar CSV"}
         </button>
       </div>
+      <p className="px-5 pb-4 text-sm text-muted sm:px-6">
+        El CSV incluye asistentes con entrada válida o utilizada{activeAttendeeCount === undefined ? "" : ` (${formatNumber(activeAttendeeCount)})`}, no solo la página visible. Preparar listas grandes puede tardar.
+      </p>
       {exportError && <p role="alert" className="panel-body text-sm text-muted">No pudimos descargar la lista. Inténtalo de nuevo.</p>}
-      {error ? (
+      {error && (
         <div className="panel-body grid justify-items-start gap-3">
-          <p role="alert" className="text-muted">No pudimos cargar la lista de asistentes.</p>
+          <p role="alert" className="text-muted">
+            {registrations === null
+              ? "No pudimos cargar la lista de asistentes. Inténtalo de nuevo."
+              : "No pudimos cargar la página solicitada. Se conserva la lista anterior."}
+          </p>
           <button type="button" className="button button-secondary" onClick={() => {
             setError(false);
             setLoadVersion(version => version + 1);
           }}>Reintentar</button>
         </div>
-      ) : registrations === null ? (
-        <AttendeeRowsSkeleton />
+      )}
+      {registrations === null ? (
+        error ? null : <AttendeeRowsSkeleton />
       ) : registrations.length === 0 ? (
         <p className="panel-body text-sm text-muted">Aún no hay asistentes registrados.</p>
       ) : (
@@ -253,10 +302,13 @@ function AttendeeList({ event }: { event: OrganizerEvent }) {
           </tbody>
         </table>
       )}
+      {loadingPage && <p role="status" className="border-t border-line px-5 py-3 text-sm text-muted sm:px-6">Cargando página {formatNumber(page + 1)}…</p>}
       {pageCount > 1 && (
         <nav aria-label="Paginación de asistentes" className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-5 sm:px-6">
           <button type="button" className="button button-secondary" disabled={page === 0} onClick={() => changePage(page - 1)}>Anterior</button>
-          <span role="status" className="text-sm text-muted tabular-nums">Página {formatNumber(page + 1)} de {formatNumber(pageCount)}</span>
+          <span className="text-sm text-muted tabular-nums">
+            {registrationsPage === null ? "Cargando asistentes…" : `Página ${formatNumber(registrationsPage + 1)} de ${formatNumber(pageCount)}`}
+          </span>
           <button type="button" className="button button-secondary" disabled={page + 1 >= pageCount} onClick={() => changePage(page + 1)}>Siguiente</button>
         </nav>
       )}
@@ -279,19 +331,19 @@ function EventDetailsSkeleton() {
               <span className="skeleton-block h-10 w-16" />
             </div>
         </EventStage>
-        <div className={detailLayout}>
+        <div className="grid gap-6">
+          <div className="sheet">
+            <div className="panel-heading">
+              <span className="skeleton-block h-6 w-48" />
+            </div>
+            <AttendeeRowsPlaceholder />
+          </div>
           <div className="sheet">
             <div className="panel-heading"><span className="skeleton-block h-6 w-36" /></div>
             <div className="panel-body grid gap-4">
               <span className="skeleton-block h-5 w-28" />
               <span className="skeleton-block h-2 w-full" />
             </div>
-          </div>
-          <div className="sheet">
-            <div className="panel-heading">
-              <span className="skeleton-block h-6 w-48" />
-            </div>
-            <AttendeeRowsPlaceholder />
           </div>
         </div>
       </div>
