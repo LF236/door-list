@@ -62,7 +62,7 @@ export const organizerRegistrationsPageSize = 50;
 export async function readOrganizerRegistrations(client: Client, eventId: string, page: number, signal: AbortSignal) {
   const start = page * organizerRegistrationsPageSize;
   const { data, error, count } = await client.from("registrations")
-    .select("id,name,email,ticket_type_id", { count: "exact" }).eq("event_id", eventId)
+    .select("id,name,email,ticket_type_id,tickets(status)", { count: "exact" }).eq("event_id", eventId)
     .order("created_at", { ascending: false }).order("id", { ascending: false })
     .range(start, start + organizerRegistrationsPageSize - 1).abortSignal(signal);
   if (error || count === null) throw error ?? new Error("Missing registration count.");

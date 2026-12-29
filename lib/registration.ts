@@ -1,3 +1,5 @@
+import type { Ticket } from "./events";
+
 export type RegistrationRequest = {
   eventId: string;
   ticketTypeId: string;
@@ -7,6 +9,7 @@ export type RegistrationRequest = {
 
 export type Registration = Pick<RegistrationRequest, "ticketTypeId" | "name" | "email"> & {
   id: string;
+  ticketStatus: Ticket["status"] | null;
 };
 
 export type RegistrationFailure =

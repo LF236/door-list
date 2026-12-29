@@ -13,7 +13,10 @@ export type OrganizerEventRow = EventRow & {
   ticket_types: { id: string; name: string; max_capacity: number }[];
 };
 export type RegistrationEventRow = EventDetailsRow & { ticket_types: PublicTicketType[] };
-type RegistrationRow = Omit<Registration, "ticketTypeId"> & { ticket_type_id: string };
+type RegistrationRow = Pick<Registration, "id" | "name" | "email"> & {
+  ticket_type_id: string;
+  tickets: Pick<Ticket, "status"> | Pick<Ticket, "status">[] | null;
+};
 export type RegistrationCountsRow = {
   total: number;
   by_ticket_type: RegistrationCounts["byTicketType"];
@@ -55,7 +58,11 @@ export function mapRegistrationEvent(row: RegistrationEventRow): PublicRegistrat
 }
 
 export function mapRegistration(row: RegistrationRow): Registration {
-  return { id: row.id, name: row.name, email: row.email, ticketTypeId: row.ticket_type_id };
+  const ticket = Array.isArray(row.tickets) ? row.tickets[0] : row.tickets;
+  return {
+    id: row.id, name: row.name, email: row.email,
+    ticketTypeId: row.ticket_type_id, ticketStatus: ticket?.status ?? null,
+  };
 }
 
 export function mapRegistrationCounts(row: RegistrationCountsRow): RegistrationCounts {
