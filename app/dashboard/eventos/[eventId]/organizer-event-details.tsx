@@ -195,6 +195,7 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
   const [loadVersion, setLoadVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
+  const hasAttendees = registrations !== null && registrations.length > 0;
   const pageCount = total === null ? 0 : Math.ceil(total / organizerRegistrationsPageSize);
   const typeNames = new Map(event.ticketTypes.map(ticketType => [ticketType.id, ticketType.name]));
 
@@ -250,14 +251,20 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
     <section className="sheet overflow-hidden" aria-labelledby="registered-attendees">
       <div className="panel-heading">
         <h2 id="registered-attendees" className="section-title">Asistentes registrados</h2>
-        <button type="button" className="button button-secondary" disabled={exporting} onClick={download}>
-          {exporting ? "Preparando…" : "Descargar CSV"}
-        </button>
+        {hasAttendees && (
+          <button type="button" className="button button-secondary" disabled={exporting} onClick={download}>
+            {exporting ? "Preparando…" : "Descargar CSV"}
+          </button>
+        )}
       </div>
-      <p className="px-5 pb-4 text-sm text-muted sm:px-6">
-        El CSV incluye asistentes con entrada válida o utilizada{activeAttendeeCount === undefined ? "" : ` (${formatNumber(activeAttendeeCount)})`}, no solo la página visible. Preparar listas grandes puede tardar.
-      </p>
-      {exportError && <p role="alert" className="panel-body text-sm text-muted">No pudimos descargar la lista. Inténtalo de nuevo.</p>}
+      {hasAttendees && (
+        <>
+          <p className="px-5 pb-4 text-sm text-muted sm:px-6">
+            El CSV incluye asistentes con entrada válida o utilizada{activeAttendeeCount === undefined ? "" : ` (${formatNumber(activeAttendeeCount)})`}, no solo la página visible. Preparar listas grandes puede tardar.
+          </p>
+          {exportError && <p role="alert" className="panel-body text-sm text-muted">No pudimos descargar la lista. Inténtalo de nuevo.</p>}
+        </>
+      )}
       {error && (
         <div className="panel-body grid justify-items-start gap-3">
           <p role="alert" className="text-muted">
@@ -273,8 +280,6 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
       )}
       {registrations === null ? (
         error ? null : <AttendeeRowsSkeleton />
-      ) : registrations.length === 0 ? (
-        <p className="panel-body text-sm text-muted">Aún no hay asistentes registrados.</p>
       ) : (
         <table aria-labelledby="registered-attendees" className="w-full table-fixed text-left text-sm">
           <thead className="border-b border-line bg-canvas/65 text-muted">
@@ -285,6 +290,15 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
+            {!hasAttendees && (
+              <tr>
+                <td colSpan={3}>
+                  <p className="p-5 text-sm text-muted sm:p-6">
+                    Aún no hay asistentes registrados. Cuando alguien se registre, aquí verás su nombre, correo y tipo de entrada.
+                  </p>
+                </td>
+              </tr>
+            )}
             {registrations.map(registration => (
               <tr key={registration.id} className="[overflow-wrap:anywhere] hover:bg-canvas/50">
                 <th scope="row" className="px-5 py-3 text-left align-top font-semibold sm:px-6">
