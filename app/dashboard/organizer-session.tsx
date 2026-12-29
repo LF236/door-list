@@ -18,7 +18,8 @@ export function useOrganizerSession() {
   return context;
 }
 
-export function OrganizerSession({ children }: { children: ReactNode }) {
+export function OrganizerSession({ children, scan = false }: { children: ReactNode; scan?: boolean }) {
+  const title = scan ? "Control de acceso" : "Panel del organizador";
   const isEventsPage = useSelectedLayoutSegment() === null;
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,9 +79,9 @@ export function OrganizerSession({ children }: { children: ReactNode }) {
       <button type="button" className="action-link" disabled={busy} onClick={() => void signOut()}>Cerrar sesión</button>
     )}>
       {!client ? (
-        <StatePanel heading="h1" title="Panel del organizador" description="Configura las variables públicas de Supabase para usar el panel." />
+        <StatePanel heading="h1" title={title} description="Configura las variables públicas de Supabase para usar el panel." />
       ) : loading ? (
-        isEventsPage ? <OrganizerEventsSkeleton showHeading /> : <OrganizerSkeleton label="Cargando panel del organizador…" />
+        isEventsPage && !scan ? <OrganizerEventsSkeleton showHeading /> : <OrganizerSkeleton label={scan ? "Cargando acceso…" : "Cargando panel del organizador…"} />
       ) : session ? (
         <OrganizerContext.Provider key={session.user.id} value={{ client, session }}>
           {feedback && <div className="mb-5">{feedback}</div>}
@@ -89,7 +90,7 @@ export function OrganizerSession({ children }: { children: ReactNode }) {
       ) : (
         <div className="registration-grid">
           <EventStage className="view-enter">
-            <h1 className="stage-title">Panel del organizador</h1>
+            <h1 className="stage-title">{title}</h1>
           </EventStage>
           <section className="sheet" aria-labelledby="organizer-sign-in">
             <div className="panel-heading"><h2 id="organizer-sign-in" className="section-title">Inicia sesión</h2></div>

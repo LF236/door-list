@@ -21,7 +21,7 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
   const ownerId = session.user.id;
   const [event, setEvent] = useState<OrganizerEvent | null | undefined>(undefined);
   const [eventError, setEventError] = useState(false);
-  const [counts, setCounts] = useState<RegistrationCounts | null | undefined>(undefined);
+  const [counts, setCounts] = useState<(RegistrationCounts & { checkedIn: number }) | null | undefined>(undefined);
   const [loadVersion, setLoadVersion] = useState(0);
   const [countsVersion, setCountsVersion] = useState(0);
 
@@ -57,7 +57,10 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
         const attendees = await readActiveAttendees(client, id, signal);
         const byTicketType: RegistrationCounts["byTicketType"] = {};
         for (const attendee of attendees) byTicketType[attendee.ticketTypeId] = (byTicketType[attendee.ticketTypeId] ?? 0) + 1;
-        if (!signal.aborted) setCounts({ total: attendees.length, byTicketType });
+        if (!signal.aborted) setCounts({
+          total: attendees.length, byTicketType,
+          checkedIn: attendees.filter(attendee => attendee.status === "used").length,
+        });
       } catch {
         if (!signal.aborted) setCounts(null);
       }
@@ -70,6 +73,15 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
   useEffect(() => {
     if (event) document.title = `${event.title} | Detalle del evento | Door List`;
   }, [event]);
+
+  useEffect(() => {
+    function refreshAttendance() {
+      if (document.visibilityState === "visible") setCountsVersion(version => version + 1);
+    }
+
+    document.addEventListener("visibilitychange", refreshAttendance);
+    return () => document.removeEventListener("visibilitychange", refreshAttendance);
+  }, []);
 
   function retryEvent() {
     setEventError(false);
@@ -115,11 +127,23 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
                 <span className="text-4xl leading-none tracking-tight sm:text-5xl">{formatNumber(counts.total)}</span>
               )}
             </dd>
+            {counts && <>
+              <dt className="mt-2 text-sm font-medium text-stage-muted">Check-ins</dt>
+              <dd className="text-3xl font-semibold tabular-nums text-admit">{formatNumber(counts.checkedIn)}</dd>
+            </>}
           </dl>
         </EventStage>
 
           <div className="grid gap-6">
-            <AttendeeList event={event} activeAttendeeCount={counts?.total} />
+            <div className="flex flex-wrap gap-2">
+              {event.status === "publicado" && (
+                <Link className="button" href={`/scan?eventId=${event.id}`}>Escanear entradas <Arrow /></Link>
+              )}
+              <button className="button button-secondary" disabled={counts === undefined} onClick={retryCounts}>
+                Actualizar asistencia
+              </button>
+            </div>
+            <AttendeeList event={event} activeAttendeeCount={counts?.total} refreshVersion={countsVersion} />
             <section className="sheet" aria-labelledby="ticket-types">
               <div className="panel-heading"><h2 id="ticket-types" className="section-title">Tipos de entrada</h2></div>
               <div className="panel-body">
@@ -183,7 +207,11 @@ export default function OrganizerEventDetails({ eventId }: { eventId: string | n
   );
 }
 
-function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; activeAttendeeCount: number | undefined }) {
+function AttendeeList({ event, activeAttendeeCount, refreshVersion }: {
+  event: OrganizerEvent;
+  activeAttendeeCount: number | undefined;
+  refreshVersion: number;
+}) {
   const { client } = useOrganizerSession();
   const eventId = event.id;
   const [page, setPage] = useState(0);
@@ -218,7 +246,7 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
     });
 
     return () => request.abort();
-  }, [client, eventId, page, loadVersion]);
+  }, [client, eventId, page, loadVersion, refreshVersion]);
 
   function changePage(next: number) {
     setError(false);
@@ -303,6 +331,11 @@ function AttendeeList({ event, activeAttendeeCount }: { event: OrganizerEvent; a
               <tr key={registration.id} className="[overflow-wrap:anywhere] hover:bg-canvas/50">
                 <th scope="row" className="px-5 py-3 text-left align-top font-semibold sm:px-6">
                   {registration.name}
+                  {registration.ticketStatus === "used" && (
+                    <span className="mt-1 block w-fit rounded-control bg-success-wash px-2 py-1 text-xs text-success">
+                      Check-in realizado
+                    </span>
+                  )}
                   <span className="mt-1 block font-normal text-muted sm:hidden">{registration.email}</span>
                 </th>
                 <td className="hidden px-3 py-3 align-top text-muted sm:table-cell">{registration.email}</td>

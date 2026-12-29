@@ -65,4 +65,27 @@ Aplica la migración de emisión antes de desplegar la aplicación. Un registro 
 La migración también emite entradas para los registros existentes. Los enlaces de esas entradas quedan en la base de datos para su entrega por el organizador.
 
 Los nuevos registros confirmados reciben un correo de Resend con el nombre, la fecha y el lugar del evento. El QR va incluido en el cuerpo del mensaje. Configura `RESEND_API_KEY` y `RESEND_FROM_EMAIL` en el servidor y usa un remitente de un dominio verificado en Resend. Si falla el envío, el registro sigue confirmado y el asistente puede guardar la entrada desde «Ver mi entrada».
-# door-list
+
+## Control de acceso
+
+Aplica las [migraciones](supabase/migrations/) en orden ascendente de nombre. La [migración de control de acceso](supabase/migrations/20261229000000_ticket_check_in.sql) crea `event_staff` y las funciones `get_scan_events` y `check_in_ticket` que usa el escáner.
+
+El organizador puede pulsar «Escanear entradas» en el detalle de un evento publicado. Esto abre `/scan?eventId=<eventId>` con el evento seleccionado.
+
+### Asignar personal de puerta
+
+En `public.event_staff`, crea una fila por asignación con el ID del evento en `event_id` y el ID de la cuenta de Supabase Auth en `user_id`. La persona asignada puede validar entradas de ese evento. El panel de organización sigue reservado al propietario. Para retirar el permiso, elimina la fila correspondiente.
+
+### Registrar una entrada
+
+1. Inicia sesión en `/scan`. Si tienes acceso a varios eventos publicados, elige el que corresponde a esa puerta.
+2. Permite el acceso a la cámara desde HTTPS o localhost y centra el QR. También puedes pulsar «Escribir código» e introducir el código que aparece debajo del QR.
+3. Comprueba el resultado y pulsa «Escanear siguiente» para reactivar la cámara.
+
+| Resultado | Qué ocurrió |
+| --- | --- |
+| Válida | El acceso quedó registrado y la entrada pasó a usada. |
+| Usada | La entrada ya se utilizó. El conteo de accesos se mantiene. |
+| No encontrada | El código no corresponde a una entrada válida o usada del evento seleccionado. Revisa el evento y el código. |
+
+Si se interrumpe la conexión, vuelve a escanear para comprobar el estado. La base de datos bloquea la fila durante la validación para evitar que dos puertas registren dos veces la misma entrada.
