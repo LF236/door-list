@@ -65,3 +65,4 @@ Aplica la migración de emisión antes de desplegar la aplicación. Un registro 
 La migración también emite entradas para los registros existentes. Los enlaces de esas entradas quedan en la base de datos para su entrega por el organizador.
 
 Los nuevos registros confirmados reciben un correo de Resend con el nombre, la fecha y el lugar del evento. El QR va incluido en el cuerpo del mensaje. Configura `RESEND_API_KEY` y `RESEND_FROM_EMAIL` en el servidor y usa un remitente de un dominio verificado en Resend. Si falla el envío, el registro sigue confirmado y el asistente puede guardar la entrada desde «Ver mi entrada».
+# door-list
