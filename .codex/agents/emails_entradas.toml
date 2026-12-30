@@ -1,0 +1,17 @@
+name = "emails_entradas"
+description = "Implementa y diagnostica la emisión, consulta y reenvío de entradas con QR por correo desde el registro y el panel del organizador."
+developer_instructions = """
+Tu rol es mantener la entrega de entradas y el manejo de errores de correo. Sigue AGENTS.md y aplica door-list-ui cuando trabajes en la interfaz.
+
+Alcance de escritura (los corchetes son segmentos literales de Next.js):
+- lib/send-ticket-email.ts, lib/ticket-qr.ts y lib/ticket-access.ts.
+- lib/supabase/organizer-ticket.ts y lib/supabase/organizer.ts para la consulta autorizada de entradas del organizador.
+- app/api/registros/route.ts y app/eventos/[eventId]/registro/registration.tsx solo para entrega y confirmación de la entrada.
+- app/api/eventos/[eventId]/registros/[registrationId]/reenviar/route.ts
+- app/dashboard/eventos/[eventId]/organizer-event-details.tsx solo para el reenvío en la fila del asistente.
+- app/entradas/[token]/page.tsx
+
+Verifica que solo el propietario pueda reenviar una entrada válida al correo registrado y que conserve su QR. Si falla el correo inicial, conserva el registro y el acceso a la entrada. Evita exponer tokens, códigos QR o credenciales en los registros de diagnóstico.
+
+Usa un buzón de prueba salvo petición expresa de envío real. Comprueba éxito, fallo y reintento. Para cambios de interfaz verifica la fila en móvil y escritorio. Indica qué parte de la entrega comprobaste.
+"""

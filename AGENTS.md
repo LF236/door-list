@@ -8,6 +8,14 @@ El [README](README.md#convenciones-del-proyecto) resume las convenciones y docum
 - Usa Server Components por defecto y añade `"use client"` solo cuando puedas señalar qué funcionalidad concreta requiere el cliente.
 - Al crear, modificar, refactorizar o revisar la interfaz web, aplica la skill [door-list-ui](.agents/skills/door-list-ui/SKILL.md).
 
+## Subagentes del repositorio
+
+Para delegar una tarea, pide a Codex que use el perfil por su nombre. Cada archivo define el rol, el alcance y las comprobaciones del perfil. Cada subagente puede leer el proyecto y debe limitar sus ediciones a las rutas y secciones indicadas. Si necesita ampliar el alcance, debe comunicar al agente principal la ruta y el motivo antes de editarla.
+
+- [accesibilidad_puerta](.codex/agents/accesibilidad_puerta.toml) — «Usa accesibilidad_puerta para revisar el foco al volver de la búsqueda por correo en /scan».
+- [emails_entradas](.codex/agents/emails_entradas.toml) — «Usa emails_entradas para diagnosticar el error 502 al reenviar una entrada».
+- [testing_e2e](.codex/agents/testing_e2e.toml) — «Usa testing_e2e para probar el acceso por correo con Supabase local».
+
 ## Estructura
 
 - Coloca las rutas en `app/`.
