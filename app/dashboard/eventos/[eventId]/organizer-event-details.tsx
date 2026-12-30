@@ -343,6 +343,9 @@ function AttendeeList({ event, activeAttendeeCount, refreshVersion }: {
                   <span className="inline-block rounded-control bg-stub px-2 py-1 text-xs leading-normal font-medium">
                     {typeNames.get(registration.ticketTypeId) ?? "No disponible"}
                   </span>
+                  {registration.ticketStatus === "valid" && (
+                    <ResendTicket eventId={eventId} registration={registration} />
+                  )}
                 </td>
               </tr>
             ))}
@@ -360,6 +363,42 @@ function AttendeeList({ event, activeAttendeeCount, refreshVersion }: {
         </nav>
       )}
     </section>
+  );
+}
+
+function ResendTicket({ eventId, registration }: { eventId: string; registration: Registration }) {
+  const { session } = useOrganizerSession();
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+
+  async function resend() {
+    if (state === "sending") return;
+    setState("sending");
+    try {
+      const response = await fetch(`/api/eventos/${eventId}/registros/${registration.id}/reenviar`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      setState(response.ok ? "sent" : "error");
+    } catch {
+      setState("error");
+    }
+  }
+
+  const label = state === "sending" ? "Reenviando…" : state === "error" ? "Reintentar" : "Reenviar entrada";
+  return (
+    <div className="mt-1 grid justify-items-start gap-1">
+      <button
+        type="button"
+        className="action-link px-0 text-left"
+        disabled={state === "sending"}
+        aria-label={`${label} a ${registration.email}`}
+        onClick={resend}
+      >
+        {label}
+      </button>
+      {state === "sent" && <p role="status" className="text-success">Entrada reenviada.</p>}
+      {state === "error" && <p role="alert" className="text-danger">No pudimos reenviar la entrada.</p>}
+    </div>
   );
 }
 
