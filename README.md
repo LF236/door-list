@@ -56,6 +56,8 @@ El aforo total de un evento es opcional. Si se establece, la base de datos recha
 
 Abre «Ver registros» para consultar el detalle en `/dashboard/eventos/<eventId>`. Solo el propietario puede consultar la lista de asistentes. El detalle distingue los registros confirmados de los accesos ya registrados y muestra el aforo por tipo de entrada.
 
+En la fila de cada asistente con entrada válida, «Reenviar entrada» envía el mismo QR al correo registrado mediante Resend. El reenvío conserva el código y el estado de la entrada.
+
 - **Actualizar asistencia** actualiza los conteos y la lista. También se actualizan al volver a la pestaña. Las personas que ya entraron aparecen con la etiqueta «Check-in realizado».
 - **Descargar CSV** exporta todas las páginas de asistentes con entrada válida o utilizada. Incluye nombre, correo, tipo de entrada, código, fecha de compra y estado de la entrada. Si la lista está vacía, se conservan los encabezados y se oculta la descarga.
 
@@ -81,7 +83,8 @@ En `public.event_staff`, crea una fila por asignación con el ID del evento en `
 
 1. Inicia sesión en `/scan`. Si tienes acceso a varios eventos publicados, elige el que corresponde a esa puerta.
 2. Permite el acceso a la cámara desde HTTPS o localhost y centra el QR. También puedes pulsar «Escribir código» e introducir el código que aparece debajo del QR.
-3. Comprueba el resultado y pulsa «Escanear siguiente» para reactivar la cámara.
+3. Si el QR es ilegible, pulsa «Buscar por correo» y escribe el correo completo del registro. Comprueba el nombre y el tipo de entrada antes de pulsar «Registrar acceso». La búsqueda por sí sola conserva el estado de la entrada. Esta opción requiere la [migración de búsqueda por correo](supabase/migrations/20261229000001_scan_ticket_by_email.sql).
+4. Comprueba el resultado y pulsa «Escanear siguiente» para reactivar la cámara.
 
 | Resultado | Qué ocurrió |
 | --- | --- |
@@ -102,6 +105,20 @@ npm run build
 ```
 
 Para servir la compilación localmente, ejecuta `npm start`.
+
+### Pruebas de extremo a extremo
+
+Con Docker en marcha y las dependencias instaladas con `npm ci`, instala Chromium una vez y arranca Supabase desde la raíz del proyecto. Si la instancia ya está activa, puedes pasar directamente a `npm run test:e2e`. Cuando haya migraciones pendientes, aplícalas antes con `npx supabase migration up --local`.
+
+```sh
+npx playwright install chromium
+npx supabase start
+npm run test:e2e
+```
+
+La prueba obtiene la URL y las claves de la instancia local con `npx supabase status -o json`. Inicia Next.js en un directorio temporal con la URL local y la clave publicable. El proceso de pruebas usa la clave de servicio para crear un organizador temporal en Supabase Auth y eliminar su evento, registros, entradas y cuenta al terminar, incluso si falla una comprobación.
+
+Dos sesiones de Chromium publican el evento y registran al asistente mediante la API local de Supabase. Un buzón local captura el correo de Resend. Una cámara virtual presenta el QR adjunto dos veces para comprobar que solo se registra un acceso.
 
 ## Convenciones del proyecto
 
